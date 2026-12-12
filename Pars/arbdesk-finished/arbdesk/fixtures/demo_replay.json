@@ -1,0 +1,1359 @@
+{
+  "_meta": {
+    "league": "Demo League",
+    "generated_by": "scripts/make_demo_fixture.py",
+    "listings": 38,
+    "note": "fixture sintético; nenhum dado real de mercado"
+  },
+  "responses": {
+    "GET data/leagues": {
+      "result": [
+        {
+          "id": "Demo League",
+          "realm": "poe2",
+          "text": "Demo League"
+        },
+        {
+          "id": "Hardcore Dawn of the Hunt",
+          "realm": "poe2",
+          "text": "HC Dawn of the Hunt"
+        },
+        {
+          "id": "Standard",
+          "realm": "poe2",
+          "text": "Standard"
+        }
+      ]
+    },
+    "GET data/static": {
+      "result": [
+        {
+          "id": "Currency",
+          "label": "Currency",
+          "entries": [
+            {
+              "id": "alch",
+              "name": "Orb of Alchemy"
+            },
+            {
+              "id": "annul",
+              "name": "Orb of Annulment"
+            },
+            {
+              "id": "chaos",
+              "name": "Chaos Orb"
+            },
+            {
+              "id": "divine",
+              "name": "Divine Orb"
+            },
+            {
+              "id": "exalted",
+              "name": "Exalted Orb"
+            },
+            {
+              "id": "vaal",
+              "name": "Vaal Orb"
+            },
+            {
+              "id": "mirror",
+              "name": "Mirror of Kalandra"
+            },
+            {
+              "id": "regret",
+              "name": "Orb of Regret"
+            }
+          ]
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=alch want=annul": {
+      "id": "search-alch-annul",
+      "total": 1,
+      "result": [
+        "ALB1"
+      ]
+    },
+    "GET fetch/ALB1": {
+      "result": [
+        {
+          "id": "ALB1",
+          "item": {
+            "name": "Orb of Annulment",
+            "typeLine": "Orb of Annulment"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:46:20Z",
+            "whisper": "@AlchemistOne Hi, I'd like to buy your 40 Orb of Annulment for 1000 Orb of Alchemy in Demo League.",
+            "account": {
+              "name": "AlchemistOne",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 1000,
+              "currency": "alch"
+            },
+            "stack": {
+              "amount": 40
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=annul want=alch": {
+      "id": "search-annul-alch",
+      "total": 1,
+      "result": [
+        "ANA1"
+      ]
+    },
+    "GET fetch/ANA1": {
+      "result": [
+        {
+          "id": "ANA1",
+          "item": {
+            "name": "Orb of Alchemy",
+            "typeLine": "Orb of Alchemy"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:47:20Z",
+            "whisper": "@AnnullerOne Hi, I'd like to buy your 720 Orb of Alchemy for 30 Orb of Annulment in Demo League.",
+            "account": {
+              "name": "AnnullerOne",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 30,
+              "currency": "annul"
+            },
+            "stack": {
+              "amount": 720
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=alch want=chaos": {
+      "id": "search-alch-chaos",
+      "total": 1,
+      "result": [
+        "ALC1"
+      ]
+    },
+    "GET fetch/ALC1": {
+      "result": [
+        {
+          "id": "ALC1",
+          "item": {
+            "name": "Chaos Orb",
+            "typeLine": "Chaos Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:45:20Z",
+            "whisper": "@AlchemistTwo Hi, I'd like to buy your 300 Chaos Orb for 300 Orb of Alchemy in Demo League.",
+            "account": {
+              "name": "AlchemistTwo",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 300,
+              "currency": "alch"
+            },
+            "stack": {
+              "amount": 300
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=chaos want=alch": {
+      "id": "search-chaos-alch",
+      "total": 1,
+      "result": [
+        "CHA1"
+      ]
+    },
+    "GET fetch/CHA1": {
+      "result": [
+        {
+          "id": "CHA1",
+          "item": {
+            "name": "Orb of Alchemy",
+            "typeLine": "Orb of Alchemy"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:47:20Z",
+            "whisper": "@ChaosTrader Hi, I'd like to buy your 190 Orb of Alchemy for 200 Chaos Orb in Demo League.",
+            "account": {
+              "name": "ChaosTrader",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 200,
+              "currency": "chaos"
+            },
+            "stack": {
+              "amount": 190
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=alch want=divine": {
+      "id": "search-alch-divine",
+      "total": 1,
+      "result": [
+        "ALD1"
+      ]
+    },
+    "GET fetch/ALD1": {
+      "result": [
+        {
+          "id": "ALD1",
+          "item": {
+            "name": "Divine Orb",
+            "typeLine": "Divine Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:44:20Z",
+            "whisper": "@AlchemistThree Hi, I'd like to buy your 10 Divine Orb for 1800 Orb of Alchemy in Demo League.",
+            "account": {
+              "name": "AlchemistThree",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 1800,
+              "currency": "alch"
+            },
+            "stack": {
+              "amount": 10
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=divine want=alch": {
+      "id": "search-divine-alch",
+      "total": 1,
+      "result": [
+        "DIV1"
+      ]
+    },
+    "GET fetch/DIV1": {
+      "result": [
+        {
+          "id": "DIV1",
+          "item": {
+            "name": "Orb of Alchemy",
+            "typeLine": "Orb of Alchemy"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:48:20Z",
+            "whisper": "@DivineTrader Hi, I'd like to buy your 890 Orb of Alchemy for 5 Divine Orb in Demo League.",
+            "account": {
+              "name": "DivineTrader",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 5,
+              "currency": "divine"
+            },
+            "stack": {
+              "amount": 890
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=alch want=exalted": {
+      "id": "search-alch-exalted",
+      "total": 1,
+      "result": [
+        "ALE1"
+      ]
+    },
+    "GET fetch/ALE1": {
+      "result": [
+        {
+          "id": "ALE1",
+          "item": {
+            "name": "Exalted Orb",
+            "typeLine": "Exalted Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:46:20Z",
+            "whisper": "@AlchemistFour Hi, I'd like to buy your 50 Exalted Orb for 600 Orb of Alchemy in Demo League.",
+            "account": {
+              "name": "AlchemistFour",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 600,
+              "currency": "alch"
+            },
+            "stack": {
+              "amount": 50
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=exalted want=alch": {
+      "id": "search-exalted-alch",
+      "total": 1,
+      "result": [
+        "EXA1"
+      ]
+    },
+    "GET fetch/EXA1": {
+      "result": [
+        {
+          "id": "EXA1",
+          "item": {
+            "name": "Orb of Alchemy",
+            "typeLine": "Orb of Alchemy"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:47:20Z",
+            "whisper": "@ExaltTrader Hi, I'd like to buy your 590 Orb of Alchemy for 50 Exalted Orb in Demo League.",
+            "account": {
+              "name": "ExaltTrader",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 50,
+              "currency": "exalted"
+            },
+            "stack": {
+              "amount": 590
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=alch want=vaal": {
+      "id": "search-alch-vaal",
+      "total": 1,
+      "result": [
+        "ALV1"
+      ]
+    },
+    "GET fetch/ALV1": {
+      "result": [
+        {
+          "id": "ALV1",
+          "item": {
+            "name": "Vaal Orb",
+            "typeLine": "Vaal Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:43:20Z",
+            "whisper": "@AlchemistFive Hi, I'd like to buy your 200 Vaal Orb for 600 Orb of Alchemy in Demo League.",
+            "account": {
+              "name": "AlchemistFive",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 600,
+              "currency": "alch"
+            },
+            "stack": {
+              "amount": 200
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=vaal want=alch": {
+      "id": "search-vaal-alch",
+      "total": 1,
+      "result": [
+        "VAA1"
+      ]
+    },
+    "GET fetch/VAA1": {
+      "result": [
+        {
+          "id": "VAA1",
+          "item": {
+            "name": "Orb of Alchemy",
+            "typeLine": "Orb of Alchemy"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:45:20Z",
+            "whisper": "@VaalTrader Hi, I'd like to buy your 290 Orb of Alchemy for 100 Vaal Orb in Demo League.",
+            "account": {
+              "name": "VaalTrader",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 100,
+              "currency": "vaal"
+            },
+            "stack": {
+              "amount": 290
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=annul want=chaos": {
+      "id": "search-annul-chaos",
+      "total": 1,
+      "result": [
+        "ANC1"
+      ]
+    },
+    "GET fetch/ANC1": {
+      "result": [
+        {
+          "id": "ANC1",
+          "item": {
+            "name": "Chaos Orb",
+            "typeLine": "Chaos Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:47:20Z",
+            "whisper": "@AnnullerTwo Hi, I'd like to buy your 1000 Chaos Orb for 40 Orb of Annulment in Demo League.",
+            "account": {
+              "name": "AnnullerTwo",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 40,
+              "currency": "annul"
+            },
+            "stack": {
+              "amount": 1000
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=chaos want=annul": {
+      "id": "search-chaos-annul",
+      "total": 1,
+      "result": [
+        "CHA2"
+      ]
+    },
+    "GET fetch/CHA2": {
+      "result": [
+        {
+          "id": "CHA2",
+          "item": {
+            "name": "Orb of Annulment",
+            "typeLine": "Orb of Annulment"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:46:20Z",
+            "whisper": "@ChaosTrader2 Hi, I'd like to buy your 19 Orb of Annulment for 500 Chaos Orb in Demo League.",
+            "account": {
+              "name": "ChaosTrader2",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 500,
+              "currency": "chaos"
+            },
+            "stack": {
+              "amount": 19
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=annul want=divine": {
+      "id": "search-annul-divine",
+      "total": 1,
+      "result": [
+        "AND1"
+      ]
+    },
+    "GET fetch/AND1": {
+      "result": [
+        {
+          "id": "AND1",
+          "item": {
+            "name": "Divine Orb",
+            "typeLine": "Divine Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:44:20Z",
+            "whisper": "@AnnullerThree Hi, I'd like to buy your 10 Divine Orb for 72 Orb of Annulment in Demo League.",
+            "account": {
+              "name": "AnnullerThree",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 72,
+              "currency": "annul"
+            },
+            "stack": {
+              "amount": 10
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=divine want=annul": {
+      "id": "search-divine-annul",
+      "total": 1,
+      "result": [
+        "DIV2"
+      ]
+    },
+    "GET fetch/DIV2": {
+      "result": [
+        {
+          "id": "DIV2",
+          "item": {
+            "name": "Orb of Annulment",
+            "typeLine": "Orb of Annulment"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:48:20Z",
+            "whisper": "@DivineTrader2 Hi, I'd like to buy your 35 Orb of Annulment for 5 Divine Orb in Demo League.",
+            "account": {
+              "name": "DivineTrader2",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 5,
+              "currency": "divine"
+            },
+            "stack": {
+              "amount": 35
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=annul want=exalted": {
+      "id": "search-annul-exalted",
+      "total": 1,
+      "result": [
+        "ANE1"
+      ]
+    },
+    "GET fetch/ANE1": {
+      "result": [
+        {
+          "id": "ANE1",
+          "item": {
+            "name": "Exalted Orb",
+            "typeLine": "Exalted Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:45:20Z",
+            "whisper": "@AnnullerFour Hi, I'd like to buy your 50 Exalted Orb for 24 Orb of Annulment in Demo League.",
+            "account": {
+              "name": "AnnullerFour",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 24,
+              "currency": "annul"
+            },
+            "stack": {
+              "amount": 50
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=exalted want=annul": {
+      "id": "search-exalted-annul",
+      "total": 1,
+      "result": [
+        "EXA2"
+      ]
+    },
+    "GET fetch/EXA2": {
+      "result": [
+        {
+          "id": "EXA2",
+          "item": {
+            "name": "Orb of Annulment",
+            "typeLine": "Orb of Annulment"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:47:20Z",
+            "whisper": "@ExaltTrader2 Hi, I'd like to buy your 23 Orb of Annulment for 50 Exalted Orb in Demo League.",
+            "account": {
+              "name": "ExaltTrader2",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 50,
+              "currency": "exalted"
+            },
+            "stack": {
+              "amount": 23
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=annul want=vaal": {
+      "id": "search-annul-vaal",
+      "total": 1,
+      "result": [
+        "ANV1"
+      ]
+    },
+    "GET fetch/ANV1": {
+      "result": [
+        {
+          "id": "ANV1",
+          "item": {
+            "name": "Vaal Orb",
+            "typeLine": "Vaal Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:43:20Z",
+            "whisper": "@AnnullerFive Hi, I'd like to buy your 200 Vaal Orb for 24 Orb of Annulment in Demo League.",
+            "account": {
+              "name": "AnnullerFive",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 24,
+              "currency": "annul"
+            },
+            "stack": {
+              "amount": 200
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=vaal want=annul": {
+      "id": "search-vaal-annul",
+      "total": 1,
+      "result": [
+        "VAA2"
+      ]
+    },
+    "GET fetch/VAA2": {
+      "result": [
+        {
+          "id": "VAA2",
+          "item": {
+            "name": "Orb of Annulment",
+            "typeLine": "Orb of Annulment"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:46:20Z",
+            "whisper": "@VaalTrader2 Hi, I'd like to buy your 11 Orb of Annulment for 100 Vaal Orb in Demo League.",
+            "account": {
+              "name": "VaalTrader2",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 100,
+              "currency": "vaal"
+            },
+            "stack": {
+              "amount": 11
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=chaos want=divine": {
+      "id": "search-chaos-divine",
+      "total": 3,
+      "result": [
+        "DCA1",
+        "DCA2",
+        "DCA_OFF"
+      ]
+    },
+    "GET fetch/DCA1,DCA2,DCA_OFF": {
+      "result": [
+        {
+          "id": "DCA1",
+          "item": {
+            "name": "Divine Orb",
+            "typeLine": "Divine Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:47:20Z",
+            "whisper": "@SellerOne Hi, I'd like to buy your 10 Divine Orb for 1800 Chaos Orb in Demo League.",
+            "account": {
+              "name": "SellerOne",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 1800,
+              "currency": "chaos"
+            },
+            "stack": {
+              "amount": 10
+            }
+          }
+        },
+        {
+          "id": "DCA2",
+          "item": {
+            "name": "Divine Orb",
+            "typeLine": "Divine Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:44:20Z",
+            "whisper": "@SellerTwo Hi, I'd like to buy your 20 Divine Orb for 3630 Chaos Orb in Demo League.",
+            "account": {
+              "name": "SellerTwo",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 3630,
+              "currency": "chaos"
+            },
+            "stack": {
+              "amount": 20
+            }
+          }
+        },
+        {
+          "id": "DCA_OFF",
+          "item": {
+            "name": "Divine Orb",
+            "typeLine": "Divine Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:45:20Z",
+            "whisper": "@SellerOffline Hi, I'd like to buy your 10 Divine Orb for 1700 Chaos Orb in Demo League.",
+            "account": {
+              "name": "SellerOffline",
+              "online": {
+                "status": "offline"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 1700,
+              "currency": "chaos"
+            },
+            "stack": {
+              "amount": 10
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=divine want=chaos": {
+      "id": "search-divine-chaos",
+      "total": 3,
+      "result": [
+        "DCB1",
+        "DCB2",
+        "DCB_OLD"
+      ]
+    },
+    "GET fetch/DCB1,DCB2,DCB_OLD": {
+      "result": [
+        {
+          "id": "DCB1",
+          "item": {
+            "name": "Chaos Orb",
+            "typeLine": "Chaos Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:48:20Z",
+            "whisper": "@BuyerOne Hi, I'd like to buy your 2196 Chaos Orb for 12 Divine Orb in Demo League.",
+            "account": {
+              "name": "BuyerOne",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 12,
+              "currency": "divine"
+            },
+            "stack": {
+              "amount": 2196
+            }
+          }
+        },
+        {
+          "id": "DCB2",
+          "item": {
+            "name": "Chaos Orb",
+            "typeLine": "Chaos Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:46:20Z",
+            "whisper": "@BuyerTwo Hi, I'd like to buy your 1456 Chaos Orb for 8 Divine Orb in Demo League.",
+            "account": {
+              "name": "BuyerTwo",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 8,
+              "currency": "divine"
+            },
+            "stack": {
+              "amount": 1456
+            }
+          }
+        },
+        {
+          "id": "DCB_OLD",
+          "item": {
+            "name": "Chaos Orb",
+            "typeLine": "Chaos Orb"
+          },
+          "listing": {
+            "indexed": "2026-12-12T07:09:20Z",
+            "whisper": "@BuyerAway Hi, I'd like to buy your 950 Chaos Orb for 5 Divine Orb in Demo League.",
+            "account": {
+              "name": "BuyerAway",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 5,
+              "currency": "divine"
+            },
+            "stack": {
+              "amount": 950
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=chaos want=exalted": {
+      "id": "search-chaos-exalted",
+      "total": 2,
+      "result": [
+        "ECA1",
+        "ECA2"
+      ]
+    },
+    "GET fetch/ECA1,ECA2": {
+      "result": [
+        {
+          "id": "ECA1",
+          "item": {
+            "name": "Exalted Orb",
+            "typeLine": "Exalted Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:46:20Z",
+            "whisper": "@SellerThree Hi, I'd like to buy your 50 Exalted Orb for 600 Chaos Orb in Demo League.",
+            "account": {
+              "name": "SellerThree",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 600,
+              "currency": "chaos"
+            },
+            "stack": {
+              "amount": 50
+            }
+          }
+        },
+        {
+          "id": "ECA2",
+          "item": {
+            "name": "Exalted Orb",
+            "typeLine": "Exalted Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:43:20Z",
+            "whisper": "@SellerFour Hi, I'd like to buy your 100 Exalted Orb for 1200 Chaos Orb in Demo League.",
+            "account": {
+              "name": "SellerFour",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 1200,
+              "currency": "chaos"
+            },
+            "stack": {
+              "amount": 100
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=exalted want=chaos": {
+      "id": "search-exalted-chaos",
+      "total": 2,
+      "result": [
+        "ECB1",
+        "ECB2"
+      ]
+    },
+    "GET fetch/ECB1,ECB2": {
+      "result": [
+        {
+          "id": "ECB1",
+          "item": {
+            "name": "Chaos Orb",
+            "typeLine": "Chaos Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:47:20Z",
+            "whisper": "@BuyerThree Hi, I'd like to buy your 956 Chaos Orb for 80 Exalted Orb in Demo League.",
+            "account": {
+              "name": "BuyerThree",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 80,
+              "currency": "exalted"
+            },
+            "stack": {
+              "amount": 956
+            }
+          }
+        },
+        {
+          "id": "ECB2",
+          "item": {
+            "name": "Chaos Orb",
+            "typeLine": "Chaos Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:44:20Z",
+            "whisper": "@BuyerFour Hi, I'd like to buy your 1428 Chaos Orb for 120 Exalted Orb in Demo League.",
+            "account": {
+              "name": "BuyerFour",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 120,
+              "currency": "exalted"
+            },
+            "stack": {
+              "amount": 1428
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=chaos want=vaal": {
+      "id": "search-chaos-vaal",
+      "total": 1,
+      "result": [
+        "VAC1"
+      ]
+    },
+    "GET fetch/VAC1": {
+      "result": [
+        {
+          "id": "VAC1",
+          "item": {
+            "name": "Vaal Orb",
+            "typeLine": "Vaal Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:45:20Z",
+            "whisper": "@SellerFive Hi, I'd like to buy your 200 Vaal Orb for 600 Chaos Orb in Demo League.",
+            "account": {
+              "name": "SellerFive",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 600,
+              "currency": "chaos"
+            },
+            "stack": {
+              "amount": 200
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=vaal want=chaos": {
+      "id": "search-vaal-chaos",
+      "total": 1,
+      "result": [
+        "VAB1"
+      ]
+    },
+    "GET fetch/VAB1": {
+      "result": [
+        {
+          "id": "VAB1",
+          "item": {
+            "name": "Chaos Orb",
+            "typeLine": "Chaos Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:47:20Z",
+            "whisper": "@BuyerFive Hi, I'd like to buy your 435 Chaos Orb for 150 Vaal Orb in Demo League.",
+            "account": {
+              "name": "BuyerFive",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 150,
+              "currency": "vaal"
+            },
+            "stack": {
+              "amount": 435
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=divine want=exalted": {
+      "id": "search-divine-exalted",
+      "total": 2,
+      "result": [
+        "EDA1",
+        "EDA2"
+      ]
+    },
+    "GET fetch/EDA1,EDA2": {
+      "result": [
+        {
+          "id": "EDA1",
+          "item": {
+            "name": "Exalted Orb",
+            "typeLine": "Exalted Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:45:20Z",
+            "whisper": "@SellerSix Hi, I'd like to buy your 15 Exalted Orb for 1 Divine Orb in Demo League.",
+            "account": {
+              "name": "SellerSix",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 1,
+              "currency": "divine"
+            },
+            "stack": {
+              "amount": 15
+            }
+          }
+        },
+        {
+          "id": "EDA2",
+          "item": {
+            "name": "Exalted Orb",
+            "typeLine": "Exalted Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:42:20Z",
+            "whisper": "@SellerSeven Hi, I'd like to buy your 30 Exalted Orb for 2 Divine Orb in Demo League.",
+            "account": {
+              "name": "SellerSeven",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 2,
+              "currency": "divine"
+            },
+            "stack": {
+              "amount": 30
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=exalted want=divine": {
+      "id": "search-exalted-divine",
+      "total": 2,
+      "result": [
+        "EDB1",
+        "EDB2"
+      ]
+    },
+    "GET fetch/EDB1,EDB2": {
+      "result": [
+        {
+          "id": "EDB1",
+          "item": {
+            "name": "Divine Orb",
+            "typeLine": "Divine Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:48:20Z",
+            "whisper": "@BuyerSix Hi, I'd like to buy your 6.15 Divine Orb for 90 Exalted Orb in Demo League.",
+            "account": {
+              "name": "BuyerSix",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 90,
+              "currency": "exalted"
+            },
+            "stack": {
+              "amount": 6.15
+            }
+          }
+        },
+        {
+          "id": "EDB2",
+          "item": {
+            "name": "Divine Orb",
+            "typeLine": "Divine Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:43:20Z",
+            "whisper": "@BuyerSeven Hi, I'd like to buy your 4.05 Divine Orb for 60 Exalted Orb in Demo League.",
+            "account": {
+              "name": "BuyerSeven",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 60,
+              "currency": "exalted"
+            },
+            "stack": {
+              "amount": 4.05
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=divine want=vaal": {
+      "id": "search-divine-vaal",
+      "total": 1,
+      "result": [
+        "DVA1"
+      ]
+    },
+    "GET fetch/DVA1": {
+      "result": [
+        {
+          "id": "DVA1",
+          "item": {
+            "name": "Vaal Orb",
+            "typeLine": "Vaal Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:44:20Z",
+            "whisper": "@SellerEight Hi, I'd like to buy your 60 Vaal Orb for 1 Divine Orb in Demo League.",
+            "account": {
+              "name": "SellerEight",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 1,
+              "currency": "divine"
+            },
+            "stack": {
+              "amount": 60
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=vaal want=divine": {
+      "id": "search-vaal-divine",
+      "total": 1,
+      "result": [
+        "VAD1"
+      ]
+    },
+    "GET fetch/VAD1": {
+      "result": [
+        {
+          "id": "VAD1",
+          "item": {
+            "name": "Divine Orb",
+            "typeLine": "Divine Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:46:20Z",
+            "whisper": "@BuyerEight Hi, I'd like to buy your 1.9 Divine Orb for 120 Vaal Orb in Demo League.",
+            "account": {
+              "name": "BuyerEight",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 120,
+              "currency": "vaal"
+            },
+            "stack": {
+              "amount": 1.9
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=exalted want=vaal": {
+      "id": "search-exalted-vaal",
+      "total": 1,
+      "result": [
+        "EVA1"
+      ]
+    },
+    "GET fetch/EVA1": {
+      "result": [
+        {
+          "id": "EVA1",
+          "item": {
+            "name": "Vaal Orb",
+            "typeLine": "Vaal Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:47:20Z",
+            "whisper": "@SellerNine Hi, I'd like to buy your 48 Vaal Orb for 12 Exalted Orb in Demo League.",
+            "account": {
+              "name": "SellerNine",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 12,
+              "currency": "exalted"
+            },
+            "stack": {
+              "amount": 48
+            }
+          }
+        }
+      ]
+    },
+    "POST exchange/Demo%20League have=vaal want=exalted": {
+      "id": "search-vaal-exalted",
+      "total": 1,
+      "result": [
+        "VAE1"
+      ]
+    },
+    "GET fetch/VAE1": {
+      "result": [
+        {
+          "id": "VAE1",
+          "item": {
+            "name": "Exalted Orb",
+            "typeLine": "Exalted Orb"
+          },
+          "listing": {
+            "indexed": "2027-01-11T07:45:20Z",
+            "whisper": "@BuyerNine Hi, I'd like to buy your 24 Exalted Orb for 100 Vaal Orb in Demo League.",
+            "account": {
+              "name": "BuyerNine",
+              "online": {
+                "status": "online"
+              }
+            },
+            "price": {
+              "type": "~price",
+              "amount": 100,
+              "currency": "vaal"
+            },
+            "stack": {
+              "amount": 24
+            }
+          }
+        }
+      ]
+    }
+  }
+}

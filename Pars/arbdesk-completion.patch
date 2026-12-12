@@ -1,0 +1,2968 @@
+From ea5c0057db045716dcad5da07997afe938d62d55 Mon Sep 17 00:00:00 2001
+From: arbdesk <arbdesk@example.invalid>
+Date: Sat, 12 Dec 2026 07:51:09 +0000
+Subject: [PATCH] Finish arbdesk 1.1.0: replay por par, matriz, docs, packaging
+ e demo offline
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- replay: chave de busca por corpo (have/want) isola os books; chaves antigas continuam válidas
+- matrix: orientação da célula corrigida (coluna por linha); scan_matrix respeita --max-pairs
+- cycles: dedup por ciclo dirigido + rotação até a moeda de partida
+- alerts: canais na classe base; cooldown só é marcado quando um canal dispara
+- catalog: auto-seleção de liga ignora HC/Standard/SSF/Ruthless; cache blindado
+- history: stats agrupadas por run_id (hit rate não passa mais de 100%)
+- cli: --replay/--league/--capital/--min-spread/--min-net aceitos depois do subcomando;
+  watch mostra requests por rodada; base==quote rejeitado
+- config: validação de fronteiras ampliada
+- packaging: pyproject com entry point, .gitignore, py.typed, suíte unittest
+- demo offline: gerador de fixture + fixtures/demo.toml + fixtures/demo_replay.json
+- docs: README.md (pt-BR) e README.ru.md
+- selftest: 23 verificações (5 regressões novas)
+---
+ 12312/arbdesk/.gitignore                   |   24 +
+ 12312/arbdesk/README.md                    |  207 +++
+ 12312/arbdesk/README.ru.md                 |  206 +++
+ 12312/arbdesk/arbdesk/__init__.py          |    2 +-
+ 12312/arbdesk/arbdesk/alerts.py            |   41 +-
+ 12312/arbdesk/arbdesk/catalog.py           |   16 +-
+ 12312/arbdesk/arbdesk/cli.py               |   72 +-
+ 12312/arbdesk/arbdesk/config.py            |   40 +
+ 12312/arbdesk/arbdesk/history.py           |   27 +-
+ 12312/arbdesk/arbdesk/http.py              |   28 +-
+ 12312/arbdesk/arbdesk/profit.py            |   13 +-
+ 12312/arbdesk/arbdesk/py.typed             |    0
+ 12312/arbdesk/arbdesk/scan.py              |   12 +-
+ 12312/arbdesk/arbdesk/selftest.py          |  182 ++-
+ 12312/arbdesk/fixtures/demo.toml           |   47 +
+ 12312/arbdesk/fixtures/demo_replay.json    | 1359 ++++++++++++++++++++
+ 12312/arbdesk/pyproject.toml               |   40 +
+ 12312/arbdesk/scripts/make_demo_fixture.py |  164 +++
+ 12312/arbdesk/tests/test_selftest.py       |   36 +
+ 19 files changed, 2461 insertions(+), 55 deletions(-)
+ create mode 100644 12312/arbdesk/.gitignore
+ create mode 100644 12312/arbdesk/README.md
+ create mode 100644 12312/arbdesk/README.ru.md
+ create mode 100644 12312/arbdesk/arbdesk/py.typed
+ create mode 100644 12312/arbdesk/fixtures/demo.toml
+ create mode 100644 12312/arbdesk/fixtures/demo_replay.json
+ create mode 100644 12312/arbdesk/pyproject.toml
+ create mode 100644 12312/arbdesk/scripts/make_demo_fixture.py
+ create mode 100644 12312/arbdesk/tests/test_selftest.py
+
+diff --git a/12312/arbdesk/.gitignore b/12312/arbdesk/.gitignore
+new file mode 100644
+index 0000000..2be114c
+--- /dev/null
++++ b/12312/arbdesk/.gitignore
+@@ -0,0 +1,24 @@
++# arbdesk — artefatos de execução e segredos locais
++__pycache__/
++*.py[cod]
++*.egg-info/
++build/
++dist/
++.venv/
++venv/
++
++# estado do app (recriado a cada rodada)
++.cache/
++out/
++*.sqlite3
++
++# config local: pode conter token/contato — nunca versionar
++arbdesk.toml
++config.toml
++
++# ferramentas
++.pytest_cache/
++.mypy_cache/
++.idea/
++.vscode/
++.DS_Store
+\ No newline at end of file
+diff --git a/12312/arbdesk/README.md b/12312/arbdesk/README.md
+new file mode 100644
+index 0000000..573751f
+--- /dev/null
++++ b/12312/arbdesk/README.md
+@@ -0,0 +1,207 @@
++# arbdesk
++
++Analisador do mercado de câmbio de moedas do **Path of Exile 2** (Trade API oficial): spread de
++duas pernas, ciclos multi-perna, market making, histórico de drift e modo offline por replay.
++
++Python 3.11+, **somente stdlib** (o `rich` é opcional, só para tabelas mais bonitas).
++
++```
++$ arbdesk scan --pairs divine/chaos
++OPORTUNIDADES (Dawn of the Hunt)
++tipo    rota          spread   unidades  custo     receita   net     roi    net/h
++------  ------------  -------  --------  --------  --------  ------  -----  -----
++spread  divine/chaos  +1.667%  11.00     1981.50   2013.00   +31.50  1.59%  945
++```
++
++## O que ele faz
++
++| Comando | Função |
++|---|---|
++| `scan` | uma passada completa: book dos dois lados, spread executável, plano de requests |
++| `watch` | o mesmo em loop, com alerta (console, beep, Telegram, webhook) e cooldown por rota |
++| `cycles` | arbitragem multi-perna (3–4 moedas), simulada contra a profundidade real do book |
++| `matrix` | matriz de câmbio entre todas as moedas do universo |
++| `maker` | preços de compra/venda para postar ordens (market making), com edge e fila |
++| `book` | ladder completo de um par + ticket + advice de maker |
++| `execute` | ticket de execução do par agora (cópia para clipboard / digitação manual no Windows) |
++| `doctor` | diagnostica liga, catálogo, shape do JSON, rate limit e orientação do par |
++| `history` | drift de mercado a partir do SQLite local, decay de oportunidade e export CSV |
++| `leagues`, `currencies` | catálogo oficial vindo da própria API (nada de id inventado) |
++| `replay` | analisa um dump JSON capturado, sem rede |
++| `selftest` | valida a matemática e o parser com books sintéticos |
++
++O motor é puro: `OrderBook` → `Fill` → `Opportunity`. Nada de rede no cálculo, então tudo é
++testável offline e o mesmo código roda em cima de um replay ou do mercado ao vivo.
++
++## Aviso importante
++
++- Leitura da **API oficial de trade** da GGG, com User-Agent identificável, limites conservadores
++  e ajuste automático pelos headers `X-Rate-Limit-*`. Respeite os limites e os Termos de Uso.
++- **Não existe endpoint de ordem.** A execução é sempre no cliente do jogo, por ação manual.
++  O `execute --type` usa `SendInput` com uma tecla por invocação — o formato que as regras de
++  macro da GGG permitem (invocação manual, função única, uma ação). Não há bot, leitura de tela,
++  timer ou automação de mercado.
++- Preço de book não é lucro garantido: entre o snapshot e a execução o mercado anda. O simulador
++  usa profundidade e unidades inteiras, mas não prevê fila, desistência de contraparte nem patch.
++- Não é conselho financeiro. Use por sua conta e risco.
++
++## Requisitos e instalação
++
++Requisitos: Python **3.11+** (usa `tomllib`). Sem dependências obrigatórias.
++
++```bash
++# direto do checkout (sem instalar nada)
++python3 run.py --help
++
++# ou instale o pacote (script `arbdesk` no PATH)
++pip install .
++pip install ".[rich]"     # opcional: tabelas coloridas
++arbdesk --version
++```
++
++O projeto fica em `12312/arbdesk/` dentro do repositório; os comandos abaixo assumem esse diretório.
++
++## Demo offline em 60 segundos
++
++O fixture `fixtures/demo_replay.json` é um dump **sintético** (nenhum dado real de mercado) com
++6 moedas e 15 pares. As chaves de busca incluem `have`/`want`, então cada par recebe exatamente os
++anúncios que pediu.
++
++```bash
++python3 run.py --config fixtures/demo.toml scan --replay fixtures/demo_replay.json
++python3 run.py --config fixtures/demo.toml cycles --replay fixtures/demo_replay.json --tickets 1
++python3 run.py --config fixtures/demo.toml matrix --replay fixtures/demo_replay.json
++```
++
++Resultados esperados (e verificados no selftest):
++
++- `scan`: spread `divine/chaos` de **+1.667%**, 11 unidades, custo 1981.50, receita 2013.00,
++  **net +31.50**, ROI 1.59%, exit code 0;
++- `cycles`: `chaos -> exalted -> divine -> chaos`, **net +30.00** (ganho teórico 4.21%, o
++  realizado cai por profundidade e unidades inteiras);
++- `matrix`: 6 moedas, 15 pares, todas as células preenchidas.
++
++O fixture é gerado por `scripts/make_demo_fixture.py` (com `--now` para datas reais). Por padrão
++os timestamps ficam 30 dias no futuro para o demo não expirar; o parser clampa idade negativa em 0.
++
++## Uso ao vivo
++
++```bash
++cp config.example.toml arbdesk.toml
++# edite api.user_agent com o SEU contato — a GGG exige UA identificável
++python3 run.py doctor --pair divine/chaos      # confirma liga, catálogo, shape e limite
++python3 run.py scan --pairs divine/chaos,exalted/chaos --ladder 5 --tickets 2
++python3 run.py watch --pairs divine/chaos --interval 45
++```
++
++`api.league` vazio faz o app descobrir a liga ativa em `/data/leagues`, ignorando Standard,
++Hardcore e variantes SSF/Ruthless. `--league` sobrepõe o config.
++
++### Flags
++
++Globais (`--config`, `--rps`, `--db`, `--user-agent`, `-v/--debug`) vêm **antes** do subcomando.
++`--replay`, `--league`, `--capital`, `--min-spread` e `--min-net` são aceitos **nas duas posições**.
++
++```bash
++arbdesk --config meu.toml scan --pairs divine/chaos --capital 5000
++arbdesk scan --config meu.toml --pairs divine/chaos --capital 5000   # idem (flags repetíveis)
++```
++
++## Configuração
++
++TOML com defaults para tudo; `config.example.toml` está comentado campo a campo. Segredos ficam
++em variáveis de ambiente, nunca no arquivo versionado:
++
++| Variável | Efeito |
++|---|---|
++| `ARBDESK_CONFIG` | caminho do TOML quando `--config` não é passado |
++| `ARBDESK_TELEGRAM_TOKEN` / `ARBDESK_TELEGRAM_CHAT_ID` | bot do Telegram |
++| `ARBDESK_WEBHOOK_URL` | webhook genérico (JSON `POST`) |
++
++Seções: `[api]` (base_url, liga, UA, rate limits, cache/replay), `[trading]` (capital, fricção,
++unidades, idade máxima, maker), `[universe]` (moedas, `quote_default`, `max_pairs`),
++`[alerts]`, `[storage]` e `[[pairs]]` opcionais. Com `[[pairs]]` presente, o universo é ignorado
++no `scan`.
++
++O cliente lê `X-Rate-Limit-*` e **desacelera** até 90% do limite anunciado; nunca acelera acima
++do configurado. Em 429 ele respeita `Retry-After`/`Reset` e tenta de novo.
++
++## Formato do replay
++
++Fixture = objeto JSON. Duas formas de entrada são aceitas: o JSON cru da resposta, ou
++`{"status": N, "body": <json|string>}`.
++
++```json
++{
++  "responses": {
++    "GET data/leagues": {"result": [{"id": "Dawn of the Hunt", "realm": "poe2"}]},
++    "GET data/static": {"result": [{"id": "Currency", "label": "Currency", "entries": []}]},
++    "POST exchange/Dawn%20of%20the%20Hunt have=chaos want=divine": {"result": ["id1", "id2"]},
++    "GET fetch/id1,id2": {"result": [ /* listings crus */ ]}
++  }
++}
++```
++
++A chave `POST exchange/<liga> have=<paga> want=<recebida>` isola cada par/lado. Sem ela, o
++cliente cai nas chaves genéricas antigas (`POST exchange/<liga>`, prefixos) — fixtures antigos
++continuam funcionando, mas vários pares no mesmo fixture **precisam** da chave por corpo.
++
++## Alertas
++
++`scan`/`watch` disparam para os canais configurados quando `net >= alerts.min_net_quote` e a rota
++não está em cooldown (`alerts.cooldown_s`). O cooldown é persistido no SQLite (tabela `alerts`),
++então reiniciar o processo não re-alerta a mesma rota. Sem canal configurado nada é gravado — não
++existe “alerta fantasma” suprimir o próximo disparo real.
++
++## Histórico e CSV
++
++Cada rodada grava `runs`, níveis de book e oportunidades no SQLite (`storage.db_path`).
++`history` mostra spread mín/mediana/p90/máx, net máximo, hit rate e última vez que o par apareceu;
++`--decay` mostra quantas oportunidades sobreviveram ao snapshot seguinte; `--export` grava
++`out/levels.csv` e `out/opportunities.csv`. `storage.keep_days` controla a retenção.
++
++## Códigos de saída
++
++| Código | Significado |
++|---|---|
++| 0 | ok |
++| 2 | parcial: algum par falhou / aviso de catálogo, mas houve resultado |
++| 3 | config inválida (TOML, par `base/quote`, capital etc.) |
++| 4 | rede/API (403, 404, timeout, fixture de replay ausente) |
++| 5 | selftest falhou |
++
++## Arquitetura
++
++| Módulo | Responsabilidade |
++|---|---|
++| `http.py` | cliente do Trade API: token bucket, retry/backoff, 429, replay, dump cru |
++| `catalog.py` | ligas e ids de moeda de `/data/leagues` e `/data/static`, cache em disco |
++| `listings.py` | normalização dos shapes de listing; orientação e rejeição explícita |
++| `book.py` | book de dois lados, níveis agregados, `fill` com VWAP e profundidade |
++| `profit.py` | spread, ciclos (enumeração + simulação), maker, ranking — funções puras |
++| `scan.py` | orquestração liga → catálogo → buscas → books → snapshot |
++| `history.py` | SQLite: runs, níveis, oportunidades, alertas, stats/decay/CSV |
++| `alerts.py` | console/beep/Telegram/webhook com cooldown |
++| `execute.py` | ticket, clipboard e digitação manual (Windows) |
++| `render.py` | tabelas ASCII (ou `rich`) e JSON |
++| `cli.py` | argparse, saída, exit codes |
++| `selftest.py` | 23 verificações offline de matemática, parser, replay, alertas e config |
++
++## Testes
++
++```bash
++python3 run.py selftest --verbose     # 23/23
++python3 -m unittest discover -s tests # mesma suíte via unittest (ou pytest -q)
++```
++
++## Limitações
++
++- A API só devolve um lado por busca; cada par custa 2 buscas + 2 fetches (mais batches).
++- `max_listings_per_side` trunca **antes** do filtro de online/idade (a API ordena por preço).
++- Ciclos usam o melhor preço de cada aresta para decidir o que simular; a simulação usa o book
++  inteiro, mas não modela fila de execução nem execução parcial entre pernas.
++- `execute --type` só existe no Windows; nos outros sistemas use `--clipboard`.
++- PoE1 funciona trocando `api.base_url` para `https://www.pathofexile.com/api/trade`; os ids de
++  moeda e o parser são os mesmos, mas o catálogo pode variar por liga.
++
++Licença: sem arquivo de licença no repositório; combine com o autor antes de redistribuir.
+\ No newline at end of file
+diff --git a/12312/arbdesk/README.ru.md b/12312/arbdesk/README.ru.md
+new file mode 100644
+index 0000000..6e01cc5
+--- /dev/null
++++ b/12312/arbdesk/README.ru.md
+@@ -0,0 +1,206 @@
++# arbdesk
++
++Анализатор рынка обмена валют **Path of Exile 2** (официальный Trade API): спред из двух ног,
++многоходовые циклы, маркет-мейкинг, история дрейфа рынка и офлайн-режим на replay-фикстурах.
++
++Python 3.11+, **только стандартная библиотека** (`rich` опционален — красивее таблицы).
++
++```
++$ arbdesk scan --pairs divine/chaos
++тип     маршрут      спред    кол-во  стоимость  выручка  net     roi    net/ч
++spread  divine/chaos  +1.667%  11.00   1981.50    2013.00  +31.50  1.59%  945
++```
++
++## Что умеет
++
++| Команда | Назначение |
++|---|---|
++| `scan` | один полный проход: стакан с двух сторон, исполнимый спред, план запросов |
++| `watch` | то же в цикле, с алертами (консоль, beep, Telegram, webhook) и cooldown на маршрут |
++| `cycles` | многоходовой арбитраж (3–4 валюты), симуляция по реальной глубине стакана |
++| `matrix` | матрица курсов всех валют вселенной |
++| `maker` | цены выставления заявок (маркет-мейкинг), edge и очередь |
++| `book` | полный ladder пары + тикет + советы мейкера |
++| `execute` | тикет исполнения пары сейчас (clipboard / ручной ввод в игре на Windows) |
++| `doctor` | диагностика лиги, каталога, shape JSON, rate limit и ориентации пары |
++| `history` | дрейф рынка из локального SQLite, decay возможностей, экспорт CSV |
++| `leagues`, `currencies` | каталог из самого API (никаких выдуманных id) |
++| `replay` | разбор сохранённого JSON-дампа без сети |
++| `selftest` | проверка математики и парсера на синтетических стаканах |
++
++Ядро чистое: `OrderBook` → `Fill` → `Opportunity`. Расчёты не ходят в сеть, поэтому всё
++тестируется офлайн и один и тот же код работает и на replay, и на живом рынке.
++
++## Важно
++
++- Только **чтение официального Trade API** GGG, с идентифицируемым User-Agent, консервативными
++  лимитами и автоподстройкой по заголовкам `X-Rate-Limit-*`. Соблюдайте лимиты и ToS.
++- **Эндпоинта выставления ордеров не существует.** Исполнение — всегда в клиенте игры, вручную.
++  `execute --type` использует `SendInput`: одно нажатие — одна клавиша, формат, разрешённый
++  правилами макросов GGG (ручной вызов, одна функция, одно действие). Ботов, чтения экрана,
++  таймеров и автоматизации рынка здесь нет.
++- Цена в стакане — не гарантированная прибыль: между снимком и исполнением рынок уходит.
++  Симулятор учитывает глубину и целые единицы, но не очередь, отказ контрагента и патчи.
++- Это не инвестиционный совет. Используйте на свой страх и риск.
++
++## Установка
++
++Нужен Python **3.11+** (используется `tomllib`). Обязательных зависимостей нет.
++
++```bash
++# прямо из checkout, без установки
++python3 run.py --help
++
++# или установить пакет (команда `arbdesk` в PATH)
++pip install .
++pip install ".[rich]"     # опционально: цветные таблицы
++arbdesk --version
++```
++
++Проект лежит в `12312/arbdesk/` внутри репозитория; команды ниже — из этого каталога.
++
++## Офлайн-демо за 60 секунд
++
++`fixtures/demo_replay.json` — **синтетический** дамп (реальных рыночных данных нет): 6 валют,
++15 пар. Ключи поиска включают `have`/`want`, поэтому каждая пара получает только свои
++объявления.
++
++```bash
++python3 run.py --config fixtures/demo.toml scan --replay fixtures/demo_replay.json
++python3 run.py --config fixtures/demo.toml cycles --replay fixtures/demo_replay.json --tickets 1
++python3 run.py --config fixtures/demo.toml matrix --replay fixtures/demo_replay.json
++```
++
++Ожидаемые результаты (проверены в selftest):
++
++- `scan`: спред `divine/chaos` **+1.667%**, 11 единиц, стоимость 1981.50, выручка 2013.00,
++  **net +31.50**, ROI 1.59%, код возврата 0;
++- `cycles`: `chaos -> exalted -> divine -> chaos`, **net +30.00** (теоретический 4.21%,
++  фактический ниже из-за глубины и целых единиц);
++- `matrix`: 6 валют, 15 пар, все клетки заполнены.
++
++Фикстура генерируется скриптом `scripts/make_demo_fixture.py` (`--now` — реальные даты).
++По умолчанию даты на 30 дней вперёд, чтобы демо не «протухло»; парсер зажимает отрицательный
++возраст в 0.
++
++## Живой режим
++
++```bash
++cp config.example.toml arbdesk.toml
++# впишите свой контакт в api.user_agent — GGG требует идентифицируемый UA
++python3 run.py doctor --pair divine/chaos
++python3 run.py scan --pairs divine/chaos,exalted/chaos --ladder 5 --tickets 2
++python3 run.py watch --pairs divine/chaos --interval 45
++```
++
++Пустой `api.league` — приложение само найдёт активную лигу в `/data/leagues`, игнорируя Standard,
++Hardcore и варианты SSF/Ruthless. `--league` перекрывает конфиг.
++
++### Флаги
++
++Глобальные (`--config`, `--rps`, `--db`, `--user-agent`, `-v/--debug`) ставятся **до**
++подкоманды. `--replay`, `--league`, `--capital`, `--min-spread` и `--min-net` принимаются
++**в обеих позициях**.
++
++```bash
++arbdesk --config my.toml scan --pairs divine/chaos --capital 5000
++arbdesk scan --config my.toml --pairs divine/chaos --capital 5000   # то же самое
++```
++
++## Конфигурация
++
++TOML, у всего есть значения по умолчанию; `config.example.toml` подробно прокомментирован.
++Секреты — только через переменные окружения:
++
++| Переменная | Действие |
++|---|---|
++| `ARBDESK_CONFIG` | путь к TOML, если не передан `--config` |
++| `ARBDESK_TELEGRAM_TOKEN` / `ARBDESK_TELEGRAM_CHAT_ID` | бот Telegram |
++| `ARBDESK_WEBHOOK_URL` | произвольный webhook (JSON `POST`) |
++
++Секции: `[api]` (base_url, лига, UA, лимиты, кеш/replay), `[trading]` (капитал, комиссия,
++единицы, максимальный возраст, мейкер), `[universe]` (валюты, `quote_default`, `max_pairs`),
++`[alerts]`, `[storage]` и опциональные `[[pairs]]`. Если `[[pairs]]` заданы, вселенная в `scan`
++игнорируется.
++
++Клиент читает `X-Rate-Limit-*` и **замедляется** до 90% объявленного лимита; выше заданного в
++конфиге не ускоряется. На 429 уважает `Retry-After`/`Reset` и повторяет запрос.
++
++## Формат replay
++
++Фикстура — JSON-объект. Ответ можно хранить как есть или как `{"status": N, "body": <json|строка>}`.
++
++```json
++{
++  "responses": {
++    "GET data/leagues": {"result": [{"id": "Dawn of the Hunt", "realm": "poe2"}]},
++    "GET data/static": {"result": [{"id": "Currency", "label": "Currency", "entries": []}]},
++    "POST exchange/Dawn%20of%20the%20Hunt have=chaos want=divine": {"result": ["id1", "id2"]},
++    "GET fetch/id1,id2": {"result": [ /* сырые listings */ ]}
++  }
++}
++```
++
++Ключ `POST exchange/<лига> have=<платим> want=<получаем>` изолирует каждую пару/сторону. Без него
++клиент откатывается на старые общие ключи (`POST exchange/<лига>`, префиксы) — старые фикстуры
++работают, но для нескольких пар в одной фикстуре ключ с телом обязателен.
++
++## Алерты
++
++`scan`/`watch` шлют в настроенные каналы, когда `net >= alerts.min_net_quote` и маршрут не в
++cooldown (`alerts.cooldown_s`). Cooldown хранится в SQLite (таблица `alerts`), поэтому перезапуск
++не приводит к повторному алерту. Без настроенных каналов ничего не пишется — «фантомный алерт»
++не блокирует следующий реальный.
++
++## История и CSV
++
++Каждый проход пишет `runs`, уровни стакана и возможности в SQLite (`storage.db_path`).
++`history` показывает min/медиану/p90/max спреда, максимальный net, hit rate и время последнего
++появления пары; `--decay` — сколько возможностей дожило до следующего снимка; `--export` —
++`out/levels.csv` и `out/opportunities.csv`. Срок хранения — `storage.keep_days`.
++
++## Коды возврата
++
++| Код | Значение |
++|---|---|
++| 0 | ok |
++| 2 | частично: часть пар не удалась / предупреждение каталога, но результат есть |
++| 3 | неверный конфиг (TOML, пара `base/quote`, капитал и т.п.) |
++| 4 | сеть/API (403, 404, timeout, отсутствует replay-файл) |
++| 5 | selftest не прошёл |
++
++## Архитектура
++
++| Модуль | Ответственность |
++|---|---|
++| `http.py` | клиент Trade API: token bucket, retry/backoff, 429, replay, дамп сырых ответов |
++| `catalog.py` | лиги и id валют из `/data/leagues` и `/data/static`, дисковый кеш |
++| `listings.py` | нормализация shapes листингов; ориентация и явный отказ |
++| `book.py` | двусторонний стакан, агрегированные уровни, `fill` с VWAP и глубиной |
++| `profit.py` | спред, циклы (перебор + симуляция), мейкер, ранжирование — чистые функции |
++| `scan.py` | оркестрация лига → каталог → запросы → стаканы → снимок |
++| `history.py` | SQLite: runs, уровни, возможности, алерты, stats/decay/CSV |
++| `alerts.py` | консоль/beep/Telegram/webhook с cooldown |
++| `execute.py` | тикет, clipboard и ручной ввод (Windows) |
++| `render.py` | ASCII-таблицы (или `rich`) и JSON |
++| `cli.py` | argparse, вывод, коды возврата |
++| `selftest.py` | 23 офлайн-проверки математики, парсера, replay, алертов и конфига |
++
++## Тесты
++
++```bash
++python3 run.py selftest --verbose     # 23/23
++python3 -m unittest discover -s tests # та же сюита через unittest (или pytest -q)
++```
++
++## Ограничения
++
++- API отдаёт только одну сторону за запрос; каждая пара — 2 поиска + 2 fetch (плюс батчи).
++- `max_listings_per_side` обрезает **до** фильтра online/возраст (API сортирует по цене).
++- Для решения, что симулировать, циклы берут лучшую цену каждой ноги; симуляция идёт по всему
++  стакану, но не моделирует очередь исполнения и частичное исполнение между ногами.
++- `execute --type` есть только на Windows; на других системах — `--clipboard`.
++- PoE1 работает при смене `api.base_url` на `https://www.pathofexile.com/api/trade`: парсер и id
++  те же, но каталог может зависеть от лиги.
++
++Лицензия: файла лицензии в репозитории нет; согласуйте распространение с автором.
+\ No newline at end of file
+diff --git a/12312/arbdesk/arbdesk/__init__.py b/12312/arbdesk/arbdesk/__init__.py
+index d7f2545..41acb08 100644
+--- a/12312/arbdesk/arbdesk/__init__.py
++++ b/12312/arbdesk/arbdesk/__init__.py
+@@ -1,4 +1,4 @@
+ # arbdesk — analisador de mercado de câmbio de moedas (Path of Exile 2, Trade API oficial)
+ # Linguagem: Python 3.11+ | Plataforma: Windows/Linux/macOS | Dependências: stdlib (rich opcional)
+-__version__ = "1.0.0"
++__version__ = "1.1.0"
+ __all__ = ["__version__"]
+diff --git a/12312/arbdesk/arbdesk/alerts.py b/12312/arbdesk/arbdesk/alerts.py
+index b9e7bec..d583ee7 100644
+--- a/12312/arbdesk/arbdesk/alerts.py
++++ b/12312/arbdesk/arbdesk/alerts.py
+@@ -48,10 +48,26 @@ class Alerter:
+                     return True
+         return False
+ 
+-    def _mark(self, route: str) -> None:
++    def _mark(self, route: str, net: float = 0.0) -> None:
+         self._last[route] = time.time()
+         if self.history:
+-            self.history.record_alert(route, 0.0, "fired")
++            self.history.record_alert(route, net, "fired")
++
++    def _telegram(self, body: str) -> bool:
++        url = f"https://api.telegram.org/bot{self.cfg.telegram_token}/sendMessage"
++        payload = {"chat_id": self.cfg.telegram_chat_id, "text": body, "disable_web_page_preview": True}
++        ok, info = _post_json(url, payload)
++        if not ok:
++            log.warning("telegram falhou: %s", info)
++        return ok
++
++    def _webhook(self, body: str, opp: Opportunity) -> bool:
++        payload = {"text": body, "route": opp.route, "kind": opp.kind, "net": opp.net,
++                   "roi_pct": opp.roi_pct, "ts": opp.ts.isoformat(timespec="seconds")}
++        ok, info = _post_json(self.cfg.webhook_url, payload)
++        if not ok:
++            log.warning("webhook falhou: %s", info)
++        return ok
+ 
+     def fire(self, opp: Opportunity, text: str | None = None) -> AlertResult:
+         if opp.net < self.cfg.min_net_quote:
+@@ -69,7 +85,10 @@ class Alerter:
+         if self.cfg.webhook_url:
+             if self._webhook(body, opp):
+                 sent.append("webhook")
+-        self._mark(opp.route)
++        if sent:
++            # só marca cooldown/histórico quando algo saiu de fato; sem canal nada foi alertado,
++            # e um "alerta fantasma" suprimiria o próximo disparo real
++            self._mark(opp.route, opp.net)
+         return AlertResult(opp.route, sent, False)
+ 
+ 
+@@ -112,21 +131,7 @@ def _post_json(url: str, payload: dict, timeout: float = 15.0,
+ 
+ 
+ class AlerterWithTelegram(Alerter):
+-    def _telegram(self, body: str) -> bool:
+-        url = f"https://api.telegram.org/bot{self.cfg.telegram_token}/sendMessage"
+-        payload = {"chat_id": self.cfg.telegram_chat_id, "text": body, "disable_web_page_preview": True}
+-        ok, info = _post_json(url, payload)
+-        if not ok:
+-            log.warning("telegram falhou: %s", info)
+-        return ok
+-
+-    def _webhook(self, body: str, opp: Opportunity) -> bool:
+-        payload = {"text": body, "route": opp.route, "kind": opp.kind, "net": opp.net,
+-                   "roi_pct": opp.roi_pct, "ts": opp.ts.isoformat(timespec="seconds")}
+-        ok, info = _post_json(self.cfg.webhook_url, payload)
+-        if not ok:
+-            log.warning("webhook falhou: %s", info)
+-        return ok
++    """Nome preservado por compatibilidade: Telegram e webhook vivem na classe base."""
+ 
+ 
+ def make_alerter(cfg: AlertConfig, history: History | None = None) -> Alerter:
+diff --git a/12312/arbdesk/arbdesk/catalog.py b/12312/arbdesk/arbdesk/catalog.py
+index 71aa5c6..0df7cd8 100644
+--- a/12312/arbdesk/arbdesk/catalog.py
++++ b/12312/arbdesk/arbdesk/catalog.py
+@@ -57,6 +57,8 @@ class Cache:
+             raw = json.loads(p.read_text(encoding="utf-8"))
+         except (json.JSONDecodeError, OSError):
+             return None
++        if not isinstance(raw, dict):
++            return None
+         if time.time() - float(raw.get("ts", 0)) > self.ttl:
+             return None
+         return raw.get("value")
+@@ -100,9 +102,17 @@ def pick_active_league(leagues: list[League], prefer: str = "") -> League:
+                 return l
+         raise ApiError(0, "league", "",
+                        f"liga '{prefer}' não existe na API. Disponíveis: {', '.join(l.id for l in leagues)}")
+-    softcore = [l for l in leagues if l.realm != "poe1" or True]
+-    challenge = [l for l in softcore
+-                 if not l.id.startswith("HC ") and l.id not in ("Standard", "Hardcore")]
++    def is_challenge(l: League) -> bool:
++        # liga de desafio = não-Standard/não-HC, sem variantes SSF/Ruthless (o id pode vir
++        # como "Hardcore Dawn of the Hunt", "SSF ...", "Ruthless ...")
++        if l.id in ("Standard", "Hardcore"):
++            return False
++        lid = l.id.lower()
++        if lid.startswith(("hc ", "hardcore", "ssf ", "solo self-find", "ruthless")):
++            return False
++        return not any(tag in lid for tag in ("ssf", "ruthless"))
++
++    challenge = [l for l in leagues if is_challenge(l)]
+     if challenge:
+         return challenge[0]
+     for l in leagues:
+diff --git a/12312/arbdesk/arbdesk/cli.py b/12312/arbdesk/arbdesk/cli.py
+index 7d9bdec..57bdee6 100644
+--- a/12312/arbdesk/arbdesk/cli.py
++++ b/12312/arbdesk/arbdesk/cli.py
+@@ -51,6 +51,8 @@ def parse_pairs(text: str | None) -> list[PairConfig]:
+         base, quote = (p.strip() for p in chunk.split("/", 1))
+         if not base or not quote:
+             raise ConfigError(f"par '{chunk}' inválido — base e quote vazios")
++        if base.lower() == quote.lower():
++            raise ConfigError(f"par '{chunk}' inválido — base == quote")
+         out.append(PairConfig(base=base, quote=quote))
+     return out
+ 
+@@ -291,6 +293,7 @@ def cmd_watch(args: argparse.Namespace, cfg: Config) -> int:
+         while True:
+             cycles_run += 1
+             started = time.monotonic()
++            calls_before = client.calls
+             try:
+                 snap = build_snapshot(client, cfg, pairs, progress=progress_printer(args.progress))
+             except ApiError as exc:
+@@ -303,7 +306,7 @@ def cmd_watch(args: argparse.Namespace, cfg: Config) -> int:
+                                snap.duration_ms, snap.report.summary())
+             stamp = datetime.now().strftime("%H:%M:%S")
+             print(f"\n=== {stamp} | liga {snap.league} | rodada {cycles_run} | "
+-                  f"{snap.calls} requests | {snap.duration_ms / 1000:.1f}s ===")
++                  f"{snap.calls - calls_before} requests | {snap.duration_ms / 1000:.1f}s ===")
+             print(opportunity_table(opps, quote=snap.league))
+             if args.verbose_opps and opps:
+                 for o in opps[: args.verbose_opps]:
+@@ -325,9 +328,11 @@ def cmd_watch(args: argparse.Namespace, cfg: Config) -> int:
+ 
+ def cmd_matrix(args: argparse.Namespace, cfg: Config) -> int:
+     currencies = args.currencies.split(",") if args.currencies else list(cfg.universe.currencies)
+-    currencies = [c.strip() for c in currencies if c.strip()][: cfg.universe.max_pairs]
++    currencies = [c.strip() for c in currencies if c.strip()]
+     pairs = pair_matrix(currencies)
+     if len(pairs) > args.max_pairs:
++        print(f"cortando de {len(pairs)} para {args.max_pairs} pares (use --max-pairs para mudar)",
++              file=sys.stderr)
+         pairs = pairs[: args.max_pairs]
+     plan = plan_requests(pairs, True, cfg.api.max_listings_per_side, cfg.api.max_ids_per_fetch)
+     print(f"matriz: {len(currencies)} moedas -> {len(pairs)} pares -> {plan['total']} requests "
+@@ -335,8 +340,8 @@ def cmd_matrix(args: argparse.Namespace, cfg: Config) -> int:
+           file=sys.stderr)
+     client = build_client(cfg, args.replay)
+     try:
+-        snap = scan_matrix(client, cfg, [c for p in pairs for c in (p.base, p.quote)],
+-                           progress=progress_printer(args.progress))
++        snap = scan_matrix(client, cfg, currencies,
++                           progress=progress_printer(args.progress), pairs=pairs)
+     except ApiError as exc:
+         print(f"FALHA: {exc}", file=sys.stderr)
+         return EXIT_NETWORK
+@@ -347,8 +352,13 @@ def cmd_matrix(args: argparse.Namespace, cfg: Config) -> int:
+             if a == b:
+                 row.append(1.0)
+                 continue
+-            book = snap.books.get((b, a))
+-            row.append(book.mid if book else None)
++            # célula = quantas unidades de b compram 1 de a (unidades da coluna por 1 da linha)
++            direct = snap.books.get((a, b))
++            if direct and direct.mid:
++                row.append(direct.mid)
++                continue
++            inverse = snap.books.get((b, a))
++            row.append((1.0 / inverse.mid) if inverse and inverse.mid else None)
+         rows.append(row)
+     print(matrix_table(rows, currencies))
+     report_status(snap, cfg)
+@@ -370,8 +380,8 @@ def cmd_cycles(args: argparse.Namespace, cfg: Config) -> int:
+           file=sys.stderr)
+     client = build_client(cfg, args.replay)
+     try:
+-        snap = scan_matrix(client, cfg, [c for p in pairs for c in (p.base, p.quote)],
+-                           progress=progress_printer(args.progress))
++        snap = scan_matrix(client, cfg, currencies,
++                           progress=progress_printer(args.progress), pairs=pairs)
+     except ApiError as exc:
+         print(f"FALHA: {exc}", file=sys.stderr)
+         return EXIT_NETWORK
+@@ -540,6 +550,8 @@ def build_parser() -> argparse.ArgumentParser:
+     sub = p.add_subparsers(dest="command", required=True)
+ 
+     sp = sub.add_parser("leagues", help="lista as ligas que a API conhece")
++
++    _add_replay_flag(sp)
+     sp.set_defaults(func=cmd_leagues)
+ 
+     sp = sub.add_parser("currencies", help="lista ids de moeda do catálogo oficial")
+@@ -547,15 +559,23 @@ def build_parser() -> argparse.ArgumentParser:
+     sp.add_argument("--universe", help="lista separada por vírgula para marcar o que está no universo")
+     sp.add_argument("--group", action="store_true", help="agrupa por categoria em vez de listar")
+     sp.add_argument("--all", action="store_true", help="inclui grupos que não são de moeda")
++
++    _add_replay_flag(sp)
+     sp.set_defaults(func=cmd_currencies)
+ 
+     sp = sub.add_parser("doctor", help="diagnostica conectividade, shape do JSON e orientação do par")
+     sp.add_argument("--pair", help="par base/quote para o teste (default: primeiro do config)")
+     sp.add_argument("--dump-raw", help="diretório onde gravar as respostas cruas")
++
++    _add_replay_flag(sp)
++    _add_tuning_flags(sp)
+     sp.set_defaults(func=cmd_doctor)
+ 
+     sp = sub.add_parser("scan", help="uma passada completa: book, spread e oportunidades")
+     _add_scan_flags(sp)
++
++    _add_replay_flag(sp)
++    _add_tuning_flags(sp)
+     sp.set_defaults(func=cmd_scan)
+ 
+     sp = sub.add_parser("watch", help="scan em loop com alerta")
+@@ -563,12 +583,18 @@ def build_parser() -> argparse.ArgumentParser:
+     sp.add_argument("--interval", type=float, default=45.0, help="segundos entre rodadas (mín. 5)")
+     sp.add_argument("--rounds", type=int, default=0, help="para após N rodadas (0 = infinito)")
+     sp.add_argument("--verbose-opps", type=int, default=0, help="imprime ticket das N melhores")
++
++    _add_replay_flag(sp)
++    _add_tuning_flags(sp)
+     sp.set_defaults(func=cmd_watch)
+ 
+     sp = sub.add_parser("matrix", help="matriz de câmbio entre todas as moedas do universo")
+     sp.add_argument("--currencies", help="lista separada por vírgula (default: universe.currencies)")
+     sp.add_argument("--max-pairs", type=int, default=40)
+     sp.add_argument("--progress", action="store_true")
++
++    _add_replay_flag(sp)
++    _add_tuning_flags(sp)
+     sp.set_defaults(func=cmd_matrix)
+ 
+     sp = sub.add_parser("cycles", help="arbitragem multi-perna (ciclos com ganho > 1)")
+@@ -580,6 +606,9 @@ def build_parser() -> argparse.ArgumentParser:
+     sp.add_argument("--json", action="store_true")
+     sp.add_argument("--tickets", type=int, default=0)
+     sp.add_argument("--progress", action="store_true")
++
++    _add_replay_flag(sp)
++    _add_tuning_flags(sp)
+     sp.set_defaults(func=cmd_cycles)
+ 
+     sp = sub.add_parser("maker", help="preços de compra/venda para formar mercado no câmbio")
+@@ -587,12 +616,18 @@ def build_parser() -> argparse.ArgumentParser:
+     sp.add_argument("--limit", type=int, default=10)
+     sp.add_argument("--notes", action="store_true", help="imprime as notas de risco por par")
+     sp.add_argument("--progress", action="store_true")
++
++    _add_replay_flag(sp)
++    _add_tuning_flags(sp)
+     sp.set_defaults(func=cmd_maker)
+ 
+     sp = sub.add_parser("book", help="book completo de um par + ticket + advice de maker")
+     sp.add_argument("--pair", required=True, help="base/quote (ex.: divine/chaos)")
+     sp.add_argument("--levels", type=int, default=10)
+     sp.add_argument("--progress", action="store_true")
++
++    _add_replay_flag(sp)
++    _add_tuning_flags(sp)
+     sp.set_defaults(func=cmd_book)
+ 
+     sp = sub.add_parser("history", help="drift de mercado a partir do SQLite local")
+@@ -609,6 +644,9 @@ def build_parser() -> argparse.ArgumentParser:
+     sp.add_argument("--countdown", type=int, default=3)
+     sp.add_argument("--no-enter", action="store_true", help="digita sem enviar")
+     sp.add_argument("--progress", action="store_true")
++
++    _add_replay_flag(sp)
++    _add_tuning_flags(sp)
+     sp.set_defaults(func=cmd_execute)
+ 
+     sp = sub.add_parser("selftest", help="valida a matemática offline com books sintéticos")
+@@ -618,10 +656,28 @@ def build_parser() -> argparse.ArgumentParser:
+     sp = sub.add_parser("replay", help="analisa um dump de respostas capturado (offline)")
+     sp.add_argument("--file", required=True, help="JSON de replay")
+     _add_scan_flags(sp)
++
++    _add_tuning_flags(sp)
+     sp.set_defaults(func=cmd_replay)
+     return p
+ 
+ 
++def _add_replay_flag(sp: argparse.ArgumentParser) -> None:
++    # SUPPRESS: mantém o --replay global (antes do subcomando) quando a flag não é repetida aqui
++    sp.add_argument("--replay", default=argparse.SUPPRESS, help="fixture JSON para rodar offline")
++
++
++def _add_tuning_flags(sp: argparse.ArgumentParser) -> None:
++    # SUPPRESS: preserva o valor global quando a flag não vem depois do subcomando
++    sp.add_argument("--league", default=argparse.SUPPRESS, help="liga (sobrepõe o config)")
++    sp.add_argument("--capital", type=float, default=argparse.SUPPRESS,
++                    help="caixa em moeda quote (sobrepõe o config)")
++    sp.add_argument("--min-spread", type=float, default=argparse.SUPPRESS,
++                    help="spread mínimo %% para considerar oportunidade")
++    sp.add_argument("--min-net", type=float, default=argparse.SUPPRESS,
++                    help="lucro líquido mínimo em quote")
++
++
+ def _add_scan_flags(sp: argparse.ArgumentParser) -> None:
+     sp.add_argument("--pairs", help="lista base/quote separada por vírgula (sobrepõe o config)")
+     sp.add_argument("--max-pairs", type=int, default=0, help="limita quantos pares do config usar")
+diff --git a/12312/arbdesk/arbdesk/config.py b/12312/arbdesk/arbdesk/config.py
+index d945ddb..b6872e4 100644
+--- a/12312/arbdesk/arbdesk/config.py
++++ b/12312/arbdesk/arbdesk/config.py
+@@ -123,11 +123,51 @@ class Config:
+             raise ConfigError("api.requests_per_second / fetch_requests_per_second precisam ser > 0")
+         if not 1 <= self.api.max_ids_per_fetch <= 100:
+             raise ConfigError("api.max_ids_per_fetch fora do intervalo 1..100")
++        if self.trading.max_units_per_leg <= 0:
++            raise ConfigError("trading.max_units_per_leg precisa ser > 0")
++        if not 0 <= self.trading.fee_pct <= 100:
++            raise ConfigError("trading.fee_pct fora do intervalo 0..100")
++        if not 0 <= self.trading.slippage_bps <= 10_000:
++            raise ConfigError("trading.slippage_bps fora do intervalo 0..10000")
++        if self.trading.min_amount_per_listing < 0:
++            raise ConfigError("trading.min_amount_per_listing não pode ser negativo")
++        if self.trading.max_listing_age_minutes <= 0:
++            raise ConfigError("trading.max_listing_age_minutes precisa ser > 0")
++        if self.trading.maker_tick_bps < 0:
++            raise ConfigError("trading.maker_tick_bps não pode ser negativo")
++        if self.trading.maker_levels < 1:
++            raise ConfigError("trading.maker_levels precisa ser >= 1")
++        if self.api.timeout_s <= 0:
++            raise ConfigError("api.timeout_s precisa ser > 0")
++        if self.api.retries < 0:
++            raise ConfigError("api.retries não pode ser negativo")
++        if self.api.burst < 1:
++            raise ConfigError("api.burst precisa ser >= 1")
++        if not 1 <= self.api.max_listings_per_side <= 1000:
++            raise ConfigError("api.max_listings_per_side fora do intervalo 1..1000")
++        if self.api.cache_ttl_s < 0:
++            raise ConfigError("api.cache_ttl_s não pode ser negativo")
++        if self.alerts.cooldown_s < 0:
++            raise ConfigError("alerts.cooldown_s não pode ser negativo")
++        if self.storage.keep_days < 1:
++            raise ConfigError("storage.keep_days precisa ser >= 1")
++        if self.universe.max_pairs < 1:
++            raise ConfigError("universe.max_pairs precisa ser >= 1")
++        if not self.universe.quote_default.strip():
++            raise ConfigError("universe.quote_default não pode ser vazio")
++        if self.default_min_spread_pct < 0:
++            raise ConfigError("default_min_spread_pct não pode ser negativo")
++        if self.default_min_net_quote < 0:
++            raise ConfigError("default_min_net_quote não pode ser negativo")
+         seen = set()
+         for p in self.pairs:
+             key = (p.base, p.quote)
+             if p.base == p.quote:
+                 raise ConfigError(f"par inválido: base == quote ({p.base})")
++            if p.min_spread_pct < 0:
++                raise ConfigError(f"par {p.base}/{p.quote}: min_spread_pct não pode ser negativo")
++            if p.min_net_quote < 0:
++                raise ConfigError(f"par {p.base}/{p.quote}: min_net_quote não pode ser negativo")
+             if key in seen:
+                 raise ConfigError(f"par duplicado no config: {p.base}/{p.quote}")
+             seen.add(key)
+diff --git a/12312/arbdesk/arbdesk/history.py b/12312/arbdesk/arbdesk/history.py
+index 46784d1..864745b 100644
+--- a/12312/arbdesk/arbdesk/history.py
++++ b/12312/arbdesk/arbdesk/history.py
+@@ -144,20 +144,23 @@ class History:
+         out: list[PairStats] = []
+         with closing(sqlite3.connect(self.path)) as con:
+             rows = con.execute(
+-                "SELECT base, quote, side, ts, rate FROM levels WHERE lvl=0 ORDER BY base, quote, ts"
+-            ).fetchall()
++                "SELECT base, quote, side, run_id, ts, rate FROM levels WHERE lvl=0 "
++                "ORDER BY base, quote, run_id").fetchall()
+             opp_rows = con.execute(
+                 "SELECT route, ts, net FROM opportunities").fetchall()
+-        # agrupa best_ask/best_bid por (par, ts)
+-        grouped: dict[tuple[str, str], dict[str, list[tuple[str, float]]]] = {}
+-        for base, quote, side, ts, rate in rows:
++        # agrupa best_ask/best_bid por (par, run_id): o ts tem resolução de segundo e colapsaria
++        # rodadas distintas no mesmo segundo (hit% chegava a passar de 100%)
++        grouped: dict[tuple[str, str], dict[str, dict[int, float]]] = {}
++        run_ts: dict[int, str] = {}
++        for base, quote, side, run_id, ts, rate in rows:
+             try:
+                 t = datetime.fromisoformat(ts).timestamp()
+             except ValueError:
+                 continue
+             if t < since:
+                 continue
+-            grouped.setdefault((base, quote), {}).setdefault(side, []).append((ts, rate))
++            grouped.setdefault((base, quote), {}).setdefault(side, {})[int(run_id)] = rate
++            run_ts[int(run_id)] = ts
+         opp_by_route: dict[str, list[float]] = {}
+         for route, ts, net in opp_rows:
+             try:
+@@ -168,14 +171,14 @@ class History:
+                 continue
+             opp_by_route.setdefault(route, []).append(float(net))
+         for (base, quote), sides in sorted(grouped.items()):
+-            asks = dict(sides.get("ask", []))
+-            bids = dict(sides.get("bid", []))
++            asks = sides.get("ask", {})
++            bids = sides.get("bid", {})
+             spreads = []
+             last_seen = None
+-            for ts in sorted(set(asks) | set(bids)):
+-                last_seen = ts
+-                if ts in asks and ts in bids and asks[ts] > 0:
+-                    spreads.append((bids[ts] - asks[ts]) / asks[ts] * 100)
++            for run_id in sorted(set(asks) | set(bids)):
++                last_seen = run_ts.get(run_id, last_seen)
++                if run_id in asks and run_id in bids and asks[run_id] > 0:
++                    spreads.append((bids[run_id] - asks[run_id]) / asks[run_id] * 100)
+             route = f"{base}/{quote}"
+             nets = opp_by_route.get(route, [])
+             samples = len(spreads)
+diff --git a/12312/arbdesk/arbdesk/http.py b/12312/arbdesk/arbdesk/http.py
+index 90efa5e..bdbd225 100644
+--- a/12312/arbdesk/arbdesk/http.py
++++ b/12312/arbdesk/arbdesk/http.py
+@@ -126,7 +126,7 @@ class TradeClient:
+         key = f"{method} {path.split('?')[0]}"
+ 
+         if self.replay is not None:
+-            return self._replay_response(method, path, params, key)
++            return self._replay_response(method, path, params, key, payload)
+ 
+         buckets = {"search": self._search_bucket, "fetch": self._fetch_bucket, "data": self._data_bucket}
+         limiter = buckets.get(bucket, self._search_bucket)
+@@ -233,8 +233,8 @@ class TradeClient:
+         rps_values = [e["rps"] for e in found.values() if e.get("rps")]
+         if rps_values:
+             announced = min(rps_values)
+-            # nunca acima do anunciado, nunca abaixo de 10% dele
+-            target = max(announced * 0.9, announced * 0.1)
++            # 10% de folga sobre o anunciado; nunca acelera acima do configurado
++            target = announced * 0.9
+             bucket_obj = {"search": self._search_bucket, "fetch": self._fetch_bucket,
+                           "data": self._data_bucket}.get(bucket)
+             if bucket_obj is not None:
+@@ -274,12 +274,18 @@ class TradeClient:
+         out.write_text(body, encoding="utf-8")
+ 
+     # --------------------------------------------------------------- replay
+-    def _replay_response(self, method: str, path: str, params: dict[str, str] | None, key: str) -> HttpResult:
++    def _replay_response(self, method: str, path: str, params: dict[str, str] | None, key: str,
++                         payload: dict[str, Any] | None = None) -> HttpResult:
+         assert self.replay is not None
+         responses = self.replay.get("responses", self.replay)
+         candidates = [f"{method} {path}", path, f"{method} {path.split('/')[1] if '/' in path else path}"]
+         if params:
+             candidates.append(f"{method} {path}?{urllib.parse.urlencode(params)}")
++        # chave por corpo da busca: sem ela, todos os pares de /exchange compartilham a mesma
++        # entrada do fixture e cada book recebe os anúncios do par errado
++        body_key = _exchange_key(method, path, payload)
++        if body_key:
++            candidates.insert(0, body_key)
+         for cand in candidates:
+             if cand in responses:
+                 self.replay_hits.append(cand)
+@@ -337,6 +343,20 @@ class TradeClient:
+         return out
+ 
+ 
++def _exchange_key(method: str, path: str, payload: dict[str, Any] | None) -> str | None:
++    """`POST exchange/<liga> have=<ids> want=<ids>` — chave estável e específica por par/lado."""
++    if not payload:
++        return None
++    exchange = payload.get("exchange")
++    if not isinstance(exchange, dict):
++        return None
++    have = exchange.get("have")
++    want = exchange.get("want")
++    if not isinstance(have, list) or not isinstance(want, list) or not have or not want:
++        return None
++    return f"{method} {path} have={','.join(map(str, have))} want={','.join(map(str, want))}"
++
++
+ def _is_float(v: Any) -> bool:
+     try:
+         float(v)
+diff --git a/12312/arbdesk/arbdesk/profit.py b/12312/arbdesk/arbdesk/profit.py
+index 066cdae..f515ebf 100644
+--- a/12312/arbdesk/arbdesk/profit.py
++++ b/12312/arbdesk/arbdesk/profit.py
+@@ -240,7 +240,10 @@ def enumerate_cycles(nodes: Sequence[str],
+             if nxt == start:
+                 if len(path) < 2:
+                     continue  # ciclo de 2 nós = spread direto
+-                signature = tuple(sorted(visited))
++                # Dedup por ciclo DIRIGIDO: rotações do mesmo sentido são o mesmo ciclo, mas o
++                # sentido inverso é outra oportunidade (um sentido dá lucro, o outro prejuízo).
++                seq = [start] + [n for (n, _, _, _) in path]
++                signature = min(tuple(seq[i:] + seq[:i]) for i in range(len(seq)))
+                 if signature in seen:
+                     continue
+                 seen.add(signature)
+@@ -367,7 +370,13 @@ def find_cycles(books: dict[tuple[str, str], OrderBook], t: TradingConfig,
+         ideal = math.prod(f for (_, f, _, _) in cycle)
+         if ideal <= 1.0:
+             continue  # sem ganho teórico, não gasta request nem tempo simulando
+-        opp = simulate_cycle(cycle, books, start_currency, amount, t)
++        # o ciclo pode ter sido descoberto a partir de outro nó: rotaciona para começar em
++        # start_currency (a aresta cujo destino é start_currency fecha o ciclo)
++        idx = next((i for i, e in enumerate(cycle) if e[0].lower() == start_currency.lower()), None)
++        if idx is None:
++            continue
++        rotated = cycle[idx + 1:] + cycle[:idx + 1]
++        opp = simulate_cycle(rotated, books, start_currency, amount, t)
+         if opp is None or opp.net < min_net:
+             continue
+         out.append(opp)
+diff --git a/12312/arbdesk/arbdesk/py.typed b/12312/arbdesk/arbdesk/py.typed
+new file mode 100644
+index 0000000..e69de29
+diff --git a/12312/arbdesk/arbdesk/scan.py b/12312/arbdesk/arbdesk/scan.py
+index 0f60af2..3a106a6 100644
+--- a/12312/arbdesk/arbdesk/scan.py
++++ b/12312/arbdesk/arbdesk/scan.py
+@@ -183,15 +183,19 @@ UNKNOWN_SHAPE_MSG = "verifique out/unknown_shapes/ e rode `arbdesk doctor --dump
+ def pair_matrix(currencies: Sequence[str], quote_first: bool = True) -> list[PairConfig]:
+     """Todos os pares não ordenados do universo (para ciclos e matriz de câmbio)."""
+     out: list[PairConfig] = []
+-    for a, b in __import__("itertools").combinations(sorted(set(currencies)), 2):
++    for a, b in itertools.combinations(sorted(set(currencies)), 2):
+         out.append(PairConfig(base=b, quote=a))
+     return out
+ 
+ 
+ def scan_matrix(client: TradeClient, cfg: Config, currencies: Sequence[str],
+-                progress: Progress = _noop) -> MarketSnapshot:
+-    pairs = pair_matrix(currencies)
+-    snap = build_snapshot(client, cfg, pairs, progress=progress, with_universe=False)
++                progress: Progress = _noop,
++                pairs: Sequence[PairConfig] | None = None) -> MarketSnapshot:
++    """Uma passada pela matriz. `pairs` permite ao CLI truncar --max-pairs sem que a lista
++    seja regenerada a partir do universo completo (antes a truncagem era ignorada)."""
++    if pairs is None:
++        pairs = pair_matrix(currencies)
++    snap = build_snapshot(client, cfg, list(pairs), progress=progress, with_universe=False)
+     snap.universe = list(currencies)
+     return snap
+ 
+diff --git a/12312/arbdesk/arbdesk/selftest.py b/12312/arbdesk/arbdesk/selftest.py
+index 651b04b..2493266 100644
+--- a/12312/arbdesk/arbdesk/selftest.py
++++ b/12312/arbdesk/arbdesk/selftest.py
+@@ -13,13 +13,17 @@ from datetime import datetime, timedelta, timezone
+ from pathlib import Path
+ from typing import Callable
+ 
++from . import alerts as alerts_mod
++from .alerts import make_alerter
+ from .book import OrderBook
+-from .config import ApiConfig, Config, ConfigError, PairConfig, TradingConfig, load_config
++from .config import (AlertConfig, ApiConfig, Config, ConfigError, PairConfig, TradingConfig,
++                     load_config)
+ from .history import History
+ from .http import TokenBucket, TradeClient
+ from .listings import ShapeReport, parse_listing, to_quote
+-from .profit import build_edges, enumerate_cycles, evaluate_spread, find_cycles, maker_advice
+-from .scan import build_snapshot
++from .profit import (Opportunity, build_edges, enumerate_cycles, evaluate_spread, find_cycles,
++                     maker_advice)
++from .scan import build_snapshot, scan_matrix
+ 
+ NOW = datetime(2026, 12, 12, 12, 0, 0, tzinfo=timezone.utc)
+ 
+@@ -283,6 +287,8 @@ def t_cycle_edges() -> str | None:
+     gains = [math.prod(f for (_, f, _, _) in c) for c in cycles]
+     if not any(approx(g, 6.0 / (1.9 * 2.9), 1e-9) for g in gains):
+         return f"ciclo a->b->c->a não enumerado; ganhos={gains}"
++    if len(cycles) != 2:
++        return f"triângulo deveria enumerar os 2 sentidos, veio {len(cycles)}"
+     return None
+ 
+ 
+@@ -550,6 +556,171 @@ def t_replay_pipeline() -> str | None:
+     return None
+ 
+ 
++
++
++def t_cycle_direction() -> str | None:
++    """O sentido inverso (prejuízo) não pode roubar a assinatura do sentido lucrativo."""
++    books = _triangle(6.0)
++    opps = find_cycles(books, trading(), start_currency="a", start_amount=100_000.0)
++    if not opps:
++        return "ciclo lucrativo a->b->c->a não reportado (dedup por direção?)"
++    if opps[0].route != "a->b->c->a":
++        return f"rota: {opps[0].route}"
++    if opps[0].net <= 0:
++        return f"net {opps[0].net}"
++    return None
++
++
++def t_cycle_start_rotation() -> str | None:
++    """Ciclo descoberto a partir de outro nó deve ser rotacionado até start_currency."""
++    books = {
++        ("b", "a"): OrderBook("b", "a", asks=[bq("ask", "b", "a", 0.5, 100)]),
++        ("c", "b"): OrderBook("c", "b", asks=[bq("ask", "c", "b", 0.5, 100)]),
++        ("d", "c"): OrderBook("d", "c", asks=[bq("ask", "d", "c", 0.5, 100)]),
++        ("a", "d"): OrderBook("a", "d", asks=[bq("ask", "a", "d", 0.5, 100)]),
++    }
++    opps = find_cycles(books, trading(), "c", start_amount=1000.0)
++    if not opps:
++        return "ciclo passando por 'c' não reportado quando descoberto a partir de outro nó"
++    if opps[0].route != "c->d->a->b->c":
++        return f"rota: {opps[0].route}"
++    if opps[0].net <= 0:
++        return f"net: {opps[0].net}"
++    return None
++
++
++def _multi_pair_fixture() -> dict:
++    """Fixture com dois pares. A chave de cada busca inclui have/want: um par não vê o outro."""
++    now_iso = NOW.isoformat(timespec="seconds").replace("+00:00", "Z")
++
++    def listing(lid: str, account: str, pay_amount: float, pay_currency: str,
++                get_amount: float) -> dict:
++        return {"id": lid,
++                "item": {"name": "Orb", "typeLine": "Orb"},
++                "listing": {"indexed": now_iso, "whisper": f"@{account} hi",
++                            "account": {"name": account, "online": {"status": "online"}},
++                            "price": {"type": "~price", "amount": pay_amount,
++                                      "currency": pay_currency},
++                            "stack": {"amount": get_amount}}}
++
++    return {"responses": {
++        "GET data/leagues": {"result": [
++            {"id": "Test League", "realm": "poe2", "text": "Test League"},
++            {"id": "Standard", "realm": "poe2", "text": "Standard"}]},
++        "GET data/static": {"result": [
++            {"id": "Currency", "label": "Currency", "entries": [
++                {"id": "chaos", "name": "Chaos Orb"},
++                {"id": "divine", "name": "Divine Orb"},
++                {"id": "exalted", "name": "Exalted Orb"}]}]},
++        "POST exchange/Test%20League have=chaos want=divine": {"id": "s1", "total": 2,
++                                                               "result": ["A1", "A2"]},
++        "POST exchange/Test%20League have=divine want=chaos": {"id": "s2", "total": 1,
++                                                               "result": ["B1"]},
++        "GET fetch/A1,A2": {"result": [
++            listing("A1", "SellerOne", 1800, "chaos", 10),
++            listing("A2", "SellerTwo", 3630, "chaos", 20)]},
++        "GET fetch/B1": {"result": [listing("B1", "BuyerOne", 12, "divine", 2196)]},
++        "POST exchange/Test%20League have=chaos want=exalted": {"id": "s3", "total": 1,
++                                                                "result": ["C1"]},
++        "POST exchange/Test%20League have=exalted want=chaos": {"id": "s4", "total": 1,
++                                                                "result": ["D1"]},
++        "GET fetch/C1": {"result": [listing("C1", "SellerThree", 600, "chaos", 50)]},
++        "GET fetch/D1": {"result": [listing("D1", "BuyerThree", 50, "exalted", 590)]},
++    }}
++
++
++def _write_fixture(fixture: dict, tmp: str) -> Path:
++    fx = Path(tmp) / "pairs.json"
++    fx.write_text(json.dumps(fixture), encoding="utf-8")
++    return fx
++
++
++def t_replay_per_pair_keys() -> str | None:
++    """Replay com chave have/want: cada book recebe apenas os anúncios do próprio par."""
++    with tempfile.TemporaryDirectory() as tmp:
++        fx = _write_fixture(_multi_pair_fixture(), tmp)
++        api = ApiConfig(league="Test League", offline_replay=str(fx),
++                        cache_dir=str(Path(tmp) / "cache"))
++        cfg = Config(api=api, trading=trading(capital_quote=2000.0, max_units_per_leg=100.0))
++        pairs = [PairConfig(base="divine", quote="chaos", min_spread_pct=0.1, min_net_quote=0.0),
++                 PairConfig(base="exalted", quote="chaos", min_spread_pct=0.1, min_net_quote=0.0)]
++        client = TradeClient(cfg.api)
++        snap = build_snapshot(client, cfg, pairs, progress=lambda _m: None)
++        divine = snap.books.get(("divine", "chaos"))
++        exalted = snap.books.get(("exalted", "chaos"))
++        if divine is None or exalted is None:
++            return f"books ausentes: {snap.warnings}"
++        rates = [round(x.rate, 4) for x in divine.asks]
++        if rates != [180.0, 181.5]:
++            return f"ask de divine/chaos contaminado: {rates}"
++        if not divine.bids or not approx(divine.bids[0].rate, 183.0):
++            return f"bid de divine/chaos: {[x.rate for x in divine.bids]}"
++        if len(exalted.asks) != 1 or not approx(exalted.asks[0].rate, 12.0):
++            return f"ask de exalted/chaos contaminado: {[x.rate for x in exalted.asks]}"
++        if len(exalted.bids) != 1 or not approx(exalted.bids[0].rate, 590 / 50):
++            return f"bid de exalted/chaos: {[x.rate for x in exalted.bids]}"
++    return None
++
++
++def t_scan_matrix_pairs_override() -> str | None:
++    """scan_matrix precisa aceitar a lista de pares truncada pelo CLI (--max-pairs)."""
++    with tempfile.TemporaryDirectory() as tmp:
++        fx = _write_fixture(_multi_pair_fixture(), tmp)
++        api = ApiConfig(league="Test League", offline_replay=str(fx),
++                        cache_dir=str(Path(tmp) / "cache"))
++        cfg = Config(api=api, trading=trading(capital_quote=2000.0, max_units_per_leg=100.0))
++        only = [PairConfig(base="divine", quote="chaos")]
++        snap = scan_matrix(TradeClient(cfg.api), cfg, ["chaos", "divine", "exalted"], pairs=only)
++        if len(snap.books) != 1 or ("divine", "chaos") not in snap.books:
++            return f"lista de pares ignorada: {sorted(snap.books)}"
++        # sem override, a matriz regenera todos os pares (o par ausente vira aviso, não book)
++        snap2 = scan_matrix(TradeClient(cfg.api), cfg, ["chaos", "divine", "exalted"])
++        if len(snap2.books) != 2 or not any("exalted/divine" in w for w in snap2.warnings):
++            return f"matriz padrão: books={sorted(snap2.books)} avisos={snap2.warnings[:2]}"
++    return None
++
++
++def t_alerts_channels_and_cooldown() -> str | None:
++    """Canais da classe base, cooldown por rota e piso de net — sem tocar a rede."""
++    sent_http: list[str] = []
++
++    def fake_post(url: str, payload: dict, timeout: float = 15.0,
++                  headers: dict[str, str] | None = None) -> tuple[bool, str]:
++        sent_http.append(url)
++        return True, "HTTP 200"
++
++    original = alerts_mod._post_json
++    alerts_mod._post_json = fake_post
++    try:
++        cfg = AlertConfig(telegram_token="tok", telegram_chat_id="42",
++                          webhook_url="https://example.invalid/hook", cooldown_s=300,
++                          min_net_quote=5.0)
++        opp = Opportunity(kind="spread", route="divine/chaos", units=1.0, cost=100.0,
++                          revenue=150.0, net=50.0, roi_pct=50.0, spread_pct=2.0,
++                          minutes=2.0, net_per_hour=1500.0)
++        alerter = make_alerter(cfg, None)
++        first = alerter.fire(opp)
++        if first.suppressed or sorted(first.channels) != ["telegram", "webhook"]:
++            return f"primeiro alerta: {first}"
++        if len(sent_http) != 2:
++            return f"canais não disparados: {sent_http}"
++        second = alerter.fire(opp)
++        if not second.suppressed or "cooldown" not in second.reason:
++            return f"cooldown não aplicado: {second}"
++        cheap = Opportunity(kind="spread", route="divine/chaos", net=1.0)
++        low = make_alerter(cfg, None).fire(cheap)
++        if not low.suppressed or "mínimo" not in low.reason:
++            return f"piso de net não aplicado: {low}"
++        # sem canal configurado nada é marcado: o próximo disparo não nasce em cooldown fantasma
++        silent = make_alerter(AlertConfig(beep=False, min_net_quote=0.0), None)
++        if silent.fire(opp).suppressed:
++            return "primeiro disparo sem canal não deveria estar suprimido"
++        if silent.fire(opp).suppressed:
++            return "disparo sem canal marcou cooldown fantasma"
++    finally:
++        alerts_mod._post_json = original
++    return None
++
+ TESTS: list[tuple[str, Callable[[], str | None]]] = [
+     ("book: best/spread/depth/vwap", t_book_basics),
+     ("book: filtros online/idade/tamanho", t_book_filters),
+@@ -564,11 +735,16 @@ TESTS: list[tuple[str, Callable[[], str | None]]] = [
+     ("ciclos: lucro realizado com profundidade", t_cycle_profit),
+     ("ciclos: ciclo sem ganho não é reportado", t_cycle_no_profit),
+     ("ciclos: profundidade limita a perna", t_cycle_depth_limits),
++    ("ciclos: sentido inverso não rouba o lucrativo", t_cycle_direction),
++    ("ciclos: rotação até a moeda de partida", t_cycle_start_rotation),
+     ("maker: limites, edge e ausência de edge", t_maker_advice),
+     ("http: token bucket respeita rps", t_token_bucket),
+     ("histórico: gravação, stats, decay, csv", t_history_roundtrip),
+     ("config: TOML, validação e overrides", t_config_loader),
+     ("pipeline: replay offline ponta a ponta", t_replay_pipeline),
++    ("replay: chaves por par isolam os books", t_replay_per_pair_keys),
++    ("replay: matriz respeita a lista de pares", t_scan_matrix_pairs_override),
++    ("alerts: canais, cooldown e piso de net", t_alerts_channels_and_cooldown),
+ ]
+ 
+ 
+diff --git a/12312/arbdesk/fixtures/demo.toml b/12312/arbdesk/fixtures/demo.toml
+new file mode 100644
+index 0000000..2e9f828
+--- /dev/null
++++ b/12312/arbdesk/fixtures/demo.toml
+@@ -0,0 +1,47 @@
++# Config do demo offline: use com fixtures/demo_replay.json.
++# Não serve para produção — a liga e os preços são sintéticos.
++
++verbose = false
++
++[api]
++base_url = "https://www.pathofexile.com/api/trade2"
++league = "Demo League"
++user_agent = "arbdesk-demo/1.1 (contact: demo@example.com)"
++timeout_s = 25.0
++retries = 2
++requests_per_second = 1.0
++fetch_requests_per_second = 2.0
++burst = 1
++max_ids_per_fetch = 20
++max_listings_per_side = 60
++cache_dir = ".cache"
++cache_ttl_s = 3600
++
++[trading]
++capital_quote = 2000.0
++fee_pct = 0.0
++slippage_bps = 0.0
++exec_minutes = 2.0
++max_units_per_leg = 500.0
++integer_units = true
++min_amount_per_listing = 1.0
++max_listing_age_minutes = 20.0
++require_online = true
++maker_tick_bps = 25.0
++maker_levels = 5
++
++[universe]
++currencies = ["divine", "exalted", "chaos", "annul", "vaal", "alch"]
++auto_discover = true
++quote_default = "chaos"
++max_pairs = 24
++
++[alerts]
++beep = false
++cooldown_s = 300
++min_net_quote = 25.0
++
++[storage]
++db_path = "arbdesk.sqlite3"
++csv_dir = "out"
++keep_days = 30
+\ No newline at end of file
+diff --git a/12312/arbdesk/fixtures/demo_replay.json b/12312/arbdesk/fixtures/demo_replay.json
+new file mode 100644
+index 0000000..4a9616e
+--- /dev/null
++++ b/12312/arbdesk/fixtures/demo_replay.json
+@@ -0,0 +1,1359 @@
++{
++  "_meta": {
++    "league": "Demo League",
++    "generated_by": "scripts/make_demo_fixture.py",
++    "listings": 38,
++    "note": "fixture sintético; nenhum dado real de mercado"
++  },
++  "responses": {
++    "GET data/leagues": {
++      "result": [
++        {
++          "id": "Demo League",
++          "realm": "poe2",
++          "text": "Demo League"
++        },
++        {
++          "id": "Hardcore Dawn of the Hunt",
++          "realm": "poe2",
++          "text": "HC Dawn of the Hunt"
++        },
++        {
++          "id": "Standard",
++          "realm": "poe2",
++          "text": "Standard"
++        }
++      ]
++    },
++    "GET data/static": {
++      "result": [
++        {
++          "id": "Currency",
++          "label": "Currency",
++          "entries": [
++            {
++              "id": "alch",
++              "name": "Orb of Alchemy"
++            },
++            {
++              "id": "annul",
++              "name": "Orb of Annulment"
++            },
++            {
++              "id": "chaos",
++              "name": "Chaos Orb"
++            },
++            {
++              "id": "divine",
++              "name": "Divine Orb"
++            },
++            {
++              "id": "exalted",
++              "name": "Exalted Orb"
++            },
++            {
++              "id": "vaal",
++              "name": "Vaal Orb"
++            },
++            {
++              "id": "mirror",
++              "name": "Mirror of Kalandra"
++            },
++            {
++              "id": "regret",
++              "name": "Orb of Regret"
++            }
++          ]
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=alch want=annul": {
++      "id": "search-alch-annul",
++      "total": 1,
++      "result": [
++        "ALB1"
++      ]
++    },
++    "GET fetch/ALB1": {
++      "result": [
++        {
++          "id": "ALB1",
++          "item": {
++            "name": "Orb of Annulment",
++            "typeLine": "Orb of Annulment"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:46:20Z",
++            "whisper": "@AlchemistOne Hi, I'd like to buy your 40 Orb of Annulment for 1000 Orb of Alchemy in Demo League.",
++            "account": {
++              "name": "AlchemistOne",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 1000,
++              "currency": "alch"
++            },
++            "stack": {
++              "amount": 40
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=annul want=alch": {
++      "id": "search-annul-alch",
++      "total": 1,
++      "result": [
++        "ANA1"
++      ]
++    },
++    "GET fetch/ANA1": {
++      "result": [
++        {
++          "id": "ANA1",
++          "item": {
++            "name": "Orb of Alchemy",
++            "typeLine": "Orb of Alchemy"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:47:20Z",
++            "whisper": "@AnnullerOne Hi, I'd like to buy your 720 Orb of Alchemy for 30 Orb of Annulment in Demo League.",
++            "account": {
++              "name": "AnnullerOne",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 30,
++              "currency": "annul"
++            },
++            "stack": {
++              "amount": 720
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=alch want=chaos": {
++      "id": "search-alch-chaos",
++      "total": 1,
++      "result": [
++        "ALC1"
++      ]
++    },
++    "GET fetch/ALC1": {
++      "result": [
++        {
++          "id": "ALC1",
++          "item": {
++            "name": "Chaos Orb",
++            "typeLine": "Chaos Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:45:20Z",
++            "whisper": "@AlchemistTwo Hi, I'd like to buy your 300 Chaos Orb for 300 Orb of Alchemy in Demo League.",
++            "account": {
++              "name": "AlchemistTwo",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 300,
++              "currency": "alch"
++            },
++            "stack": {
++              "amount": 300
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=chaos want=alch": {
++      "id": "search-chaos-alch",
++      "total": 1,
++      "result": [
++        "CHA1"
++      ]
++    },
++    "GET fetch/CHA1": {
++      "result": [
++        {
++          "id": "CHA1",
++          "item": {
++            "name": "Orb of Alchemy",
++            "typeLine": "Orb of Alchemy"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:47:20Z",
++            "whisper": "@ChaosTrader Hi, I'd like to buy your 190 Orb of Alchemy for 200 Chaos Orb in Demo League.",
++            "account": {
++              "name": "ChaosTrader",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 200,
++              "currency": "chaos"
++            },
++            "stack": {
++              "amount": 190
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=alch want=divine": {
++      "id": "search-alch-divine",
++      "total": 1,
++      "result": [
++        "ALD1"
++      ]
++    },
++    "GET fetch/ALD1": {
++      "result": [
++        {
++          "id": "ALD1",
++          "item": {
++            "name": "Divine Orb",
++            "typeLine": "Divine Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:44:20Z",
++            "whisper": "@AlchemistThree Hi, I'd like to buy your 10 Divine Orb for 1800 Orb of Alchemy in Demo League.",
++            "account": {
++              "name": "AlchemistThree",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 1800,
++              "currency": "alch"
++            },
++            "stack": {
++              "amount": 10
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=divine want=alch": {
++      "id": "search-divine-alch",
++      "total": 1,
++      "result": [
++        "DIV1"
++      ]
++    },
++    "GET fetch/DIV1": {
++      "result": [
++        {
++          "id": "DIV1",
++          "item": {
++            "name": "Orb of Alchemy",
++            "typeLine": "Orb of Alchemy"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:48:20Z",
++            "whisper": "@DivineTrader Hi, I'd like to buy your 890 Orb of Alchemy for 5 Divine Orb in Demo League.",
++            "account": {
++              "name": "DivineTrader",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 5,
++              "currency": "divine"
++            },
++            "stack": {
++              "amount": 890
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=alch want=exalted": {
++      "id": "search-alch-exalted",
++      "total": 1,
++      "result": [
++        "ALE1"
++      ]
++    },
++    "GET fetch/ALE1": {
++      "result": [
++        {
++          "id": "ALE1",
++          "item": {
++            "name": "Exalted Orb",
++            "typeLine": "Exalted Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:46:20Z",
++            "whisper": "@AlchemistFour Hi, I'd like to buy your 50 Exalted Orb for 600 Orb of Alchemy in Demo League.",
++            "account": {
++              "name": "AlchemistFour",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 600,
++              "currency": "alch"
++            },
++            "stack": {
++              "amount": 50
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=exalted want=alch": {
++      "id": "search-exalted-alch",
++      "total": 1,
++      "result": [
++        "EXA1"
++      ]
++    },
++    "GET fetch/EXA1": {
++      "result": [
++        {
++          "id": "EXA1",
++          "item": {
++            "name": "Orb of Alchemy",
++            "typeLine": "Orb of Alchemy"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:47:20Z",
++            "whisper": "@ExaltTrader Hi, I'd like to buy your 590 Orb of Alchemy for 50 Exalted Orb in Demo League.",
++            "account": {
++              "name": "ExaltTrader",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 50,
++              "currency": "exalted"
++            },
++            "stack": {
++              "amount": 590
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=alch want=vaal": {
++      "id": "search-alch-vaal",
++      "total": 1,
++      "result": [
++        "ALV1"
++      ]
++    },
++    "GET fetch/ALV1": {
++      "result": [
++        {
++          "id": "ALV1",
++          "item": {
++            "name": "Vaal Orb",
++            "typeLine": "Vaal Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:43:20Z",
++            "whisper": "@AlchemistFive Hi, I'd like to buy your 200 Vaal Orb for 600 Orb of Alchemy in Demo League.",
++            "account": {
++              "name": "AlchemistFive",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 600,
++              "currency": "alch"
++            },
++            "stack": {
++              "amount": 200
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=vaal want=alch": {
++      "id": "search-vaal-alch",
++      "total": 1,
++      "result": [
++        "VAA1"
++      ]
++    },
++    "GET fetch/VAA1": {
++      "result": [
++        {
++          "id": "VAA1",
++          "item": {
++            "name": "Orb of Alchemy",
++            "typeLine": "Orb of Alchemy"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:45:20Z",
++            "whisper": "@VaalTrader Hi, I'd like to buy your 290 Orb of Alchemy for 100 Vaal Orb in Demo League.",
++            "account": {
++              "name": "VaalTrader",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 100,
++              "currency": "vaal"
++            },
++            "stack": {
++              "amount": 290
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=annul want=chaos": {
++      "id": "search-annul-chaos",
++      "total": 1,
++      "result": [
++        "ANC1"
++      ]
++    },
++    "GET fetch/ANC1": {
++      "result": [
++        {
++          "id": "ANC1",
++          "item": {
++            "name": "Chaos Orb",
++            "typeLine": "Chaos Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:47:20Z",
++            "whisper": "@AnnullerTwo Hi, I'd like to buy your 1000 Chaos Orb for 40 Orb of Annulment in Demo League.",
++            "account": {
++              "name": "AnnullerTwo",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 40,
++              "currency": "annul"
++            },
++            "stack": {
++              "amount": 1000
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=chaos want=annul": {
++      "id": "search-chaos-annul",
++      "total": 1,
++      "result": [
++        "CHA2"
++      ]
++    },
++    "GET fetch/CHA2": {
++      "result": [
++        {
++          "id": "CHA2",
++          "item": {
++            "name": "Orb of Annulment",
++            "typeLine": "Orb of Annulment"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:46:20Z",
++            "whisper": "@ChaosTrader2 Hi, I'd like to buy your 19 Orb of Annulment for 500 Chaos Orb in Demo League.",
++            "account": {
++              "name": "ChaosTrader2",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 500,
++              "currency": "chaos"
++            },
++            "stack": {
++              "amount": 19
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=annul want=divine": {
++      "id": "search-annul-divine",
++      "total": 1,
++      "result": [
++        "AND1"
++      ]
++    },
++    "GET fetch/AND1": {
++      "result": [
++        {
++          "id": "AND1",
++          "item": {
++            "name": "Divine Orb",
++            "typeLine": "Divine Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:44:20Z",
++            "whisper": "@AnnullerThree Hi, I'd like to buy your 10 Divine Orb for 72 Orb of Annulment in Demo League.",
++            "account": {
++              "name": "AnnullerThree",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 72,
++              "currency": "annul"
++            },
++            "stack": {
++              "amount": 10
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=divine want=annul": {
++      "id": "search-divine-annul",
++      "total": 1,
++      "result": [
++        "DIV2"
++      ]
++    },
++    "GET fetch/DIV2": {
++      "result": [
++        {
++          "id": "DIV2",
++          "item": {
++            "name": "Orb of Annulment",
++            "typeLine": "Orb of Annulment"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:48:20Z",
++            "whisper": "@DivineTrader2 Hi, I'd like to buy your 35 Orb of Annulment for 5 Divine Orb in Demo League.",
++            "account": {
++              "name": "DivineTrader2",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 5,
++              "currency": "divine"
++            },
++            "stack": {
++              "amount": 35
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=annul want=exalted": {
++      "id": "search-annul-exalted",
++      "total": 1,
++      "result": [
++        "ANE1"
++      ]
++    },
++    "GET fetch/ANE1": {
++      "result": [
++        {
++          "id": "ANE1",
++          "item": {
++            "name": "Exalted Orb",
++            "typeLine": "Exalted Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:45:20Z",
++            "whisper": "@AnnullerFour Hi, I'd like to buy your 50 Exalted Orb for 24 Orb of Annulment in Demo League.",
++            "account": {
++              "name": "AnnullerFour",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 24,
++              "currency": "annul"
++            },
++            "stack": {
++              "amount": 50
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=exalted want=annul": {
++      "id": "search-exalted-annul",
++      "total": 1,
++      "result": [
++        "EXA2"
++      ]
++    },
++    "GET fetch/EXA2": {
++      "result": [
++        {
++          "id": "EXA2",
++          "item": {
++            "name": "Orb of Annulment",
++            "typeLine": "Orb of Annulment"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:47:20Z",
++            "whisper": "@ExaltTrader2 Hi, I'd like to buy your 23 Orb of Annulment for 50 Exalted Orb in Demo League.",
++            "account": {
++              "name": "ExaltTrader2",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 50,
++              "currency": "exalted"
++            },
++            "stack": {
++              "amount": 23
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=annul want=vaal": {
++      "id": "search-annul-vaal",
++      "total": 1,
++      "result": [
++        "ANV1"
++      ]
++    },
++    "GET fetch/ANV1": {
++      "result": [
++        {
++          "id": "ANV1",
++          "item": {
++            "name": "Vaal Orb",
++            "typeLine": "Vaal Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:43:20Z",
++            "whisper": "@AnnullerFive Hi, I'd like to buy your 200 Vaal Orb for 24 Orb of Annulment in Demo League.",
++            "account": {
++              "name": "AnnullerFive",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 24,
++              "currency": "annul"
++            },
++            "stack": {
++              "amount": 200
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=vaal want=annul": {
++      "id": "search-vaal-annul",
++      "total": 1,
++      "result": [
++        "VAA2"
++      ]
++    },
++    "GET fetch/VAA2": {
++      "result": [
++        {
++          "id": "VAA2",
++          "item": {
++            "name": "Orb of Annulment",
++            "typeLine": "Orb of Annulment"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:46:20Z",
++            "whisper": "@VaalTrader2 Hi, I'd like to buy your 11 Orb of Annulment for 100 Vaal Orb in Demo League.",
++            "account": {
++              "name": "VaalTrader2",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 100,
++              "currency": "vaal"
++            },
++            "stack": {
++              "amount": 11
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=chaos want=divine": {
++      "id": "search-chaos-divine",
++      "total": 3,
++      "result": [
++        "DCA1",
++        "DCA2",
++        "DCA_OFF"
++      ]
++    },
++    "GET fetch/DCA1,DCA2,DCA_OFF": {
++      "result": [
++        {
++          "id": "DCA1",
++          "item": {
++            "name": "Divine Orb",
++            "typeLine": "Divine Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:47:20Z",
++            "whisper": "@SellerOne Hi, I'd like to buy your 10 Divine Orb for 1800 Chaos Orb in Demo League.",
++            "account": {
++              "name": "SellerOne",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 1800,
++              "currency": "chaos"
++            },
++            "stack": {
++              "amount": 10
++            }
++          }
++        },
++        {
++          "id": "DCA2",
++          "item": {
++            "name": "Divine Orb",
++            "typeLine": "Divine Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:44:20Z",
++            "whisper": "@SellerTwo Hi, I'd like to buy your 20 Divine Orb for 3630 Chaos Orb in Demo League.",
++            "account": {
++              "name": "SellerTwo",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 3630,
++              "currency": "chaos"
++            },
++            "stack": {
++              "amount": 20
++            }
++          }
++        },
++        {
++          "id": "DCA_OFF",
++          "item": {
++            "name": "Divine Orb",
++            "typeLine": "Divine Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:45:20Z",
++            "whisper": "@SellerOffline Hi, I'd like to buy your 10 Divine Orb for 1700 Chaos Orb in Demo League.",
++            "account": {
++              "name": "SellerOffline",
++              "online": {
++                "status": "offline"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 1700,
++              "currency": "chaos"
++            },
++            "stack": {
++              "amount": 10
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=divine want=chaos": {
++      "id": "search-divine-chaos",
++      "total": 3,
++      "result": [
++        "DCB1",
++        "DCB2",
++        "DCB_OLD"
++      ]
++    },
++    "GET fetch/DCB1,DCB2,DCB_OLD": {
++      "result": [
++        {
++          "id": "DCB1",
++          "item": {
++            "name": "Chaos Orb",
++            "typeLine": "Chaos Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:48:20Z",
++            "whisper": "@BuyerOne Hi, I'd like to buy your 2196 Chaos Orb for 12 Divine Orb in Demo League.",
++            "account": {
++              "name": "BuyerOne",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 12,
++              "currency": "divine"
++            },
++            "stack": {
++              "amount": 2196
++            }
++          }
++        },
++        {
++          "id": "DCB2",
++          "item": {
++            "name": "Chaos Orb",
++            "typeLine": "Chaos Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:46:20Z",
++            "whisper": "@BuyerTwo Hi, I'd like to buy your 1456 Chaos Orb for 8 Divine Orb in Demo League.",
++            "account": {
++              "name": "BuyerTwo",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 8,
++              "currency": "divine"
++            },
++            "stack": {
++              "amount": 1456
++            }
++          }
++        },
++        {
++          "id": "DCB_OLD",
++          "item": {
++            "name": "Chaos Orb",
++            "typeLine": "Chaos Orb"
++          },
++          "listing": {
++            "indexed": "2026-12-12T07:09:20Z",
++            "whisper": "@BuyerAway Hi, I'd like to buy your 950 Chaos Orb for 5 Divine Orb in Demo League.",
++            "account": {
++              "name": "BuyerAway",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 5,
++              "currency": "divine"
++            },
++            "stack": {
++              "amount": 950
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=chaos want=exalted": {
++      "id": "search-chaos-exalted",
++      "total": 2,
++      "result": [
++        "ECA1",
++        "ECA2"
++      ]
++    },
++    "GET fetch/ECA1,ECA2": {
++      "result": [
++        {
++          "id": "ECA1",
++          "item": {
++            "name": "Exalted Orb",
++            "typeLine": "Exalted Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:46:20Z",
++            "whisper": "@SellerThree Hi, I'd like to buy your 50 Exalted Orb for 600 Chaos Orb in Demo League.",
++            "account": {
++              "name": "SellerThree",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 600,
++              "currency": "chaos"
++            },
++            "stack": {
++              "amount": 50
++            }
++          }
++        },
++        {
++          "id": "ECA2",
++          "item": {
++            "name": "Exalted Orb",
++            "typeLine": "Exalted Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:43:20Z",
++            "whisper": "@SellerFour Hi, I'd like to buy your 100 Exalted Orb for 1200 Chaos Orb in Demo League.",
++            "account": {
++              "name": "SellerFour",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 1200,
++              "currency": "chaos"
++            },
++            "stack": {
++              "amount": 100
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=exalted want=chaos": {
++      "id": "search-exalted-chaos",
++      "total": 2,
++      "result": [
++        "ECB1",
++        "ECB2"
++      ]
++    },
++    "GET fetch/ECB1,ECB2": {
++      "result": [
++        {
++          "id": "ECB1",
++          "item": {
++            "name": "Chaos Orb",
++            "typeLine": "Chaos Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:47:20Z",
++            "whisper": "@BuyerThree Hi, I'd like to buy your 956 Chaos Orb for 80 Exalted Orb in Demo League.",
++            "account": {
++              "name": "BuyerThree",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 80,
++              "currency": "exalted"
++            },
++            "stack": {
++              "amount": 956
++            }
++          }
++        },
++        {
++          "id": "ECB2",
++          "item": {
++            "name": "Chaos Orb",
++            "typeLine": "Chaos Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:44:20Z",
++            "whisper": "@BuyerFour Hi, I'd like to buy your 1428 Chaos Orb for 120 Exalted Orb in Demo League.",
++            "account": {
++              "name": "BuyerFour",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 120,
++              "currency": "exalted"
++            },
++            "stack": {
++              "amount": 1428
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=chaos want=vaal": {
++      "id": "search-chaos-vaal",
++      "total": 1,
++      "result": [
++        "VAC1"
++      ]
++    },
++    "GET fetch/VAC1": {
++      "result": [
++        {
++          "id": "VAC1",
++          "item": {
++            "name": "Vaal Orb",
++            "typeLine": "Vaal Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:45:20Z",
++            "whisper": "@SellerFive Hi, I'd like to buy your 200 Vaal Orb for 600 Chaos Orb in Demo League.",
++            "account": {
++              "name": "SellerFive",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 600,
++              "currency": "chaos"
++            },
++            "stack": {
++              "amount": 200
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=vaal want=chaos": {
++      "id": "search-vaal-chaos",
++      "total": 1,
++      "result": [
++        "VAB1"
++      ]
++    },
++    "GET fetch/VAB1": {
++      "result": [
++        {
++          "id": "VAB1",
++          "item": {
++            "name": "Chaos Orb",
++            "typeLine": "Chaos Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:47:20Z",
++            "whisper": "@BuyerFive Hi, I'd like to buy your 435 Chaos Orb for 150 Vaal Orb in Demo League.",
++            "account": {
++              "name": "BuyerFive",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 150,
++              "currency": "vaal"
++            },
++            "stack": {
++              "amount": 435
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=divine want=exalted": {
++      "id": "search-divine-exalted",
++      "total": 2,
++      "result": [
++        "EDA1",
++        "EDA2"
++      ]
++    },
++    "GET fetch/EDA1,EDA2": {
++      "result": [
++        {
++          "id": "EDA1",
++          "item": {
++            "name": "Exalted Orb",
++            "typeLine": "Exalted Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:45:20Z",
++            "whisper": "@SellerSix Hi, I'd like to buy your 15 Exalted Orb for 1 Divine Orb in Demo League.",
++            "account": {
++              "name": "SellerSix",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 1,
++              "currency": "divine"
++            },
++            "stack": {
++              "amount": 15
++            }
++          }
++        },
++        {
++          "id": "EDA2",
++          "item": {
++            "name": "Exalted Orb",
++            "typeLine": "Exalted Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:42:20Z",
++            "whisper": "@SellerSeven Hi, I'd like to buy your 30 Exalted Orb for 2 Divine Orb in Demo League.",
++            "account": {
++              "name": "SellerSeven",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 2,
++              "currency": "divine"
++            },
++            "stack": {
++              "amount": 30
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=exalted want=divine": {
++      "id": "search-exalted-divine",
++      "total": 2,
++      "result": [
++        "EDB1",
++        "EDB2"
++      ]
++    },
++    "GET fetch/EDB1,EDB2": {
++      "result": [
++        {
++          "id": "EDB1",
++          "item": {
++            "name": "Divine Orb",
++            "typeLine": "Divine Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:48:20Z",
++            "whisper": "@BuyerSix Hi, I'd like to buy your 6.15 Divine Orb for 90 Exalted Orb in Demo League.",
++            "account": {
++              "name": "BuyerSix",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 90,
++              "currency": "exalted"
++            },
++            "stack": {
++              "amount": 6.15
++            }
++          }
++        },
++        {
++          "id": "EDB2",
++          "item": {
++            "name": "Divine Orb",
++            "typeLine": "Divine Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:43:20Z",
++            "whisper": "@BuyerSeven Hi, I'd like to buy your 4.05 Divine Orb for 60 Exalted Orb in Demo League.",
++            "account": {
++              "name": "BuyerSeven",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 60,
++              "currency": "exalted"
++            },
++            "stack": {
++              "amount": 4.05
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=divine want=vaal": {
++      "id": "search-divine-vaal",
++      "total": 1,
++      "result": [
++        "DVA1"
++      ]
++    },
++    "GET fetch/DVA1": {
++      "result": [
++        {
++          "id": "DVA1",
++          "item": {
++            "name": "Vaal Orb",
++            "typeLine": "Vaal Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:44:20Z",
++            "whisper": "@SellerEight Hi, I'd like to buy your 60 Vaal Orb for 1 Divine Orb in Demo League.",
++            "account": {
++              "name": "SellerEight",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 1,
++              "currency": "divine"
++            },
++            "stack": {
++              "amount": 60
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=vaal want=divine": {
++      "id": "search-vaal-divine",
++      "total": 1,
++      "result": [
++        "VAD1"
++      ]
++    },
++    "GET fetch/VAD1": {
++      "result": [
++        {
++          "id": "VAD1",
++          "item": {
++            "name": "Divine Orb",
++            "typeLine": "Divine Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:46:20Z",
++            "whisper": "@BuyerEight Hi, I'd like to buy your 1.9 Divine Orb for 120 Vaal Orb in Demo League.",
++            "account": {
++              "name": "BuyerEight",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 120,
++              "currency": "vaal"
++            },
++            "stack": {
++              "amount": 1.9
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=exalted want=vaal": {
++      "id": "search-exalted-vaal",
++      "total": 1,
++      "result": [
++        "EVA1"
++      ]
++    },
++    "GET fetch/EVA1": {
++      "result": [
++        {
++          "id": "EVA1",
++          "item": {
++            "name": "Vaal Orb",
++            "typeLine": "Vaal Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:47:20Z",
++            "whisper": "@SellerNine Hi, I'd like to buy your 48 Vaal Orb for 12 Exalted Orb in Demo League.",
++            "account": {
++              "name": "SellerNine",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 12,
++              "currency": "exalted"
++            },
++            "stack": {
++              "amount": 48
++            }
++          }
++        }
++      ]
++    },
++    "POST exchange/Demo%20League have=vaal want=exalted": {
++      "id": "search-vaal-exalted",
++      "total": 1,
++      "result": [
++        "VAE1"
++      ]
++    },
++    "GET fetch/VAE1": {
++      "result": [
++        {
++          "id": "VAE1",
++          "item": {
++            "name": "Exalted Orb",
++            "typeLine": "Exalted Orb"
++          },
++          "listing": {
++            "indexed": "2027-01-11T07:45:20Z",
++            "whisper": "@BuyerNine Hi, I'd like to buy your 24 Exalted Orb for 100 Vaal Orb in Demo League.",
++            "account": {
++              "name": "BuyerNine",
++              "online": {
++                "status": "online"
++              }
++            },
++            "price": {
++              "type": "~price",
++              "amount": 100,
++              "currency": "vaal"
++            },
++            "stack": {
++              "amount": 24
++            }
++          }
++        }
++      ]
++    }
++  }
++}
+diff --git a/12312/arbdesk/pyproject.toml b/12312/arbdesk/pyproject.toml
+new file mode 100644
+index 0000000..4d97331
+--- /dev/null
++++ b/12312/arbdesk/pyproject.toml
+@@ -0,0 +1,40 @@
++[build-system]
++requires = ["setuptools>=68"]
++build-backend = "setuptools.build_meta"
++
++[project]
++name = "arbdesk"
++dynamic = ["version"]
++description = "Analisador do mercado de câmbio de moedas do Path of Exile 2 (Trade API oficial): spread, ciclos, market making e histórico."
++readme = "README.md"
++requires-python = ">=3.11"
++authors = [{ name = "jjiisgitr-eng" }]
++keywords = ["path-of-exile-2", "poe2", "trade", "arbitrage", "market-making", "currency-exchange"]
++classifiers = [
++    "Programming Language :: Python :: 3",
++    "Programming Language :: Python :: 3 :: Only",
++    "Programming Language :: Python :: 3.11",
++    "Programming Language :: Python :: 3.12",
++    "Operating System :: OS Independent",
++    "Topic :: Office/Business :: Financial :: Investment",
++]
++dependencies = []
++
++[project.optional-dependencies]
++rich = ["rich>=13"]
++
++[project.scripts]
++arbdesk = "arbdesk.cli:main"
++
++[project.urls]
++Repository = "https://github.com/jjiisgitr-eng/12"
++
++[tool.setuptools]
++packages = ["arbdesk"]
++include-package-data = true
++
++[tool.setuptools.dynamic]
++version = { attr = "arbdesk.__version__" }
++
++[tool.setuptools.package-data]
++arbdesk = ["py.typed"]
+\ No newline at end of file
+diff --git a/12312/arbdesk/scripts/make_demo_fixture.py b/12312/arbdesk/scripts/make_demo_fixture.py
+new file mode 100644
+index 0000000..e9c10dd
+--- /dev/null
++++ b/12312/arbdesk/scripts/make_demo_fixture.py
+@@ -0,0 +1,164 @@
++#!/usr/bin/env python3
++"""Gera fixtures/demo_replay.json — dump sintético do Trade API para rodar o arbdesk offline.
++
++Formato das chaves (o cliente tenta esta chave antes das genéricas):
++
++    POST exchange/<liga> have=<moeda-paga> want=<moeda-recebida>
++
++Assim cada busca devolve só os anúncios do par/lado pedido — sem essa chave, todos os pares
++compartilham a mesma entrada e os books saem contaminados.
++
++Os timestamps ficam 30 dias no futuro por padrão para o demo não expirar (o parser clampa idade
++negativa em 0); use --now para gerar com datas reais. O anúncio "DCB_OLD" é sempre datado no
++passado real, para demonstrar o filtro de idade.
++
++Uso: python3 scripts/make_demo_fixture.py [--out fixtures/demo_replay.json] [--now]
++"""
++from __future__ import annotations
++
++import argparse
++import json
++from datetime import datetime, timedelta, timezone
++from pathlib import Path
++
++LEAGUE = "Demo League"
++FETCH = "GET fetch/"
++EXCHANGE = "POST exchange/Demo%20League"
++
++NAMES = {
++    "alch": "Orb of Alchemy",
++    "annul": "Orb of Annulment",
++    "chaos": "Chaos Orb",
++    "divine": "Divine Orb",
++    "exalted": "Exalted Orb",
++    "vaal": "Vaal Orb",
++    "mirror": "Mirror of Kalandra",
++    "regret": "Orb of Regret",
++}
++
++# Grupo direcional (pay, get): quem executa paga `pay` e recebe `get`.
++# (id, quanto paga, quanto recebe, conta, idade_min, online)
++GROUPS: dict[tuple[str, str], list[tuple[str, float, float, str, float, bool]]] = {
++    ("alch", "annul"): [("ALB1", 1000, 40, "AlchemistOne", 3, True)],
++    ("annul", "alch"): [("ANA1", 30, 720, "AnnullerOne", 2, True)],
++    ("alch", "chaos"): [("ALC1", 300, 300, "AlchemistTwo", 4, True)],
++    ("chaos", "alch"): [("CHA1", 200, 190, "ChaosTrader", 2, True)],
++    ("alch", "divine"): [("ALD1", 1800, 10, "AlchemistThree", 5, True)],
++    ("divine", "alch"): [("DIV1", 5, 890, "DivineTrader", 1, True)],
++    ("alch", "exalted"): [("ALE1", 600, 50, "AlchemistFour", 3, True)],
++    ("exalted", "alch"): [("EXA1", 50, 590, "ExaltTrader", 2, True)],
++    ("alch", "vaal"): [("ALV1", 600, 200, "AlchemistFive", 6, True)],
++    ("vaal", "alch"): [("VAA1", 100, 290, "VaalTrader", 4, True)],
++    ("annul", "chaos"): [("ANC1", 40, 1000, "AnnullerTwo", 2, True)],
++    ("chaos", "annul"): [("CHA2", 500, 19, "ChaosTrader2", 3, True)],
++    ("annul", "divine"): [("AND1", 72, 10, "AnnullerThree", 5, True)],
++    ("divine", "annul"): [("DIV2", 5, 35, "DivineTrader2", 1, True)],
++    ("annul", "exalted"): [("ANE1", 24, 50, "AnnullerFour", 4, True)],
++    ("exalted", "annul"): [("EXA2", 50, 23, "ExaltTrader2", 2, True)],
++    ("annul", "vaal"): [("ANV1", 24, 200, "AnnullerFive", 6, True)],
++    ("vaal", "annul"): [("VAA2", 100, 11, "VaalTrader2", 3, True)],
++    ("chaos", "divine"): [("DCA1", 1800, 10, "SellerOne", 2, True),
++                          ("DCA2", 3630, 20, "SellerTwo", 5, True),
++                          ("DCA_OFF", 1700, 10, "SellerOffline", 4, False)],
++    ("divine", "chaos"): [("DCB1", 12, 2196, "BuyerOne", 1, True),
++                          ("DCB2", 8, 1456, "BuyerTwo", 3, True),
++                          ("DCB_OLD", 5, 950, "BuyerAway", 40, True)],
++    ("chaos", "exalted"): [("ECA1", 600, 50, "SellerThree", 3, True),
++                           ("ECA2", 1200, 100, "SellerFour", 6, True)],
++    ("exalted", "chaos"): [("ECB1", 80, 956, "BuyerThree", 2, True),
++                           ("ECB2", 120, 1428, "BuyerFour", 5, True)],
++    ("chaos", "vaal"): [("VAC1", 600, 200, "SellerFive", 4, True)],
++    ("vaal", "chaos"): [("VAB1", 150, 435, "BuyerFive", 2, True)],
++    ("divine", "exalted"): [("EDA1", 1, 15, "SellerSix", 4, True),
++                            ("EDA2", 2, 30, "SellerSeven", 7, True)],
++    ("exalted", "divine"): [("EDB1", 90, 6.15, "BuyerSix", 1, True),
++                            ("EDB2", 60, 4.05, "BuyerSeven", 6, True)],
++    ("divine", "vaal"): [("DVA1", 1, 60, "SellerEight", 5, True)],
++    ("vaal", "divine"): [("VAD1", 120, 1.9, "BuyerEight", 3, True)],
++    ("exalted", "vaal"): [("EVA1", 12, 48, "SellerNine", 2, True)],
++    ("vaal", "exalted"): [("VAE1", 100, 24, "BuyerNine", 4, True)],
++}
++
++# ids que usam data real no passado (para o filtro de idade do demo funcionar de verdade)
++REAL_PAST = {"DCB_OLD"}
++
++
++def _iso(dt: datetime) -> str:
++    return dt.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
++
++
++def _listing(lid: str, pay: str, pay_amount: float, get: str, get_amount: float,
++             account: str, online: bool, indexed: datetime) -> dict:
++    return {
++        "id": lid,
++        "item": {"name": NAMES.get(get, get), "typeLine": NAMES.get(get, get)},
++        "listing": {
++            "indexed": _iso(indexed),
++            "whisper": (f"@{account} Hi, I'd like to buy your {get_amount:g} "
++                        f"{NAMES.get(get, get)} for {pay_amount:g} "
++                        f"{NAMES.get(pay, pay)} in {LEAGUE}."),
++            "account": {"name": account,
++                        "online": {"status": "online" if online else "offline"}},
++            "price": {"type": "~price", "amount": pay_amount, "currency": pay},
++            "stack": {"amount": get_amount},
++        },
++    }
++
++
++def build_fixture(use_now: bool = False) -> dict:
++    real_now = datetime.now(timezone.utc)
++    base_time = real_now if use_now else real_now + timedelta(days=30)
++    responses: dict[str, object] = {
++        "GET data/leagues": {"result": [
++            {"id": LEAGUE, "realm": "poe2", "text": LEAGUE},
++            {"id": "Hardcore Dawn of the Hunt", "realm": "poe2", "text": "HC Dawn of the Hunt"},
++            {"id": "Standard", "realm": "poe2", "text": "Standard"},
++        ]},
++        "GET data/static": {"result": [
++            {"id": "Currency", "label": "Currency", "entries": [
++                {"id": cid, "name": NAMES[cid]} for cid in
++                ("alch", "annul", "chaos", "divine", "exalted", "vaal", "mirror", "regret")
++            ]},
++        ]},
++    }
++    listings = 0
++    for (pay, get), entries in GROUPS.items():
++        ids: list[str] = []
++        raw_listings: list[dict] = []
++        for lid, pay_amount, get_amount, account, age_min, online in entries:
++            when = (real_now - timedelta(minutes=age_min)) if lid in REAL_PAST \
++                else (base_time - timedelta(minutes=age_min))
++            ids.append(lid)
++            raw_listings.append(_listing(lid, pay, pay_amount, get, get_amount,
++                                         account, online, when))
++        responses[f"{EXCHANGE} have={pay} want={get}"] = {
++            "id": f"search-{pay}-{get}", "total": len(ids), "result": ids}
++        responses[f"{FETCH}{','.join(ids)}"] = {"result": raw_listings}
++        listings += len(ids)
++    assert len(GROUPS) == 30, f"esperados 30 grupos direcionais (15 pares), veio {len(GROUPS)}"
++    return {"_meta": {"league": LEAGUE, "generated_by": "scripts/make_demo_fixture.py",
++                      "listings": listings,
++                      "note": "fixture sintético; nenhum dado real de mercado"},
++            "responses": responses}
++
++
++def main() -> int:
++    parser = argparse.ArgumentParser(description=__doc__)
++    root = Path(__file__).resolve().parents[1]
++    parser.add_argument("--out", default=str(root / "fixtures" / "demo_replay.json"))
++    parser.add_argument("--now", action="store_true",
++                        help="datas reais (o demo expira em max_listing_age_minutes)")
++    args = parser.parse_args()
++    fixture = build_fixture(use_now=args.now)
++    out = Path(args.out)
++    out.parent.mkdir(parents=True, exist_ok=True)
++    out.write_text(json.dumps(fixture, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
++    responses = fixture["responses"]
++    print(f"fixture gravado em {out}")
++    print(f"  {len(responses)} respostas | {fixture['_meta']['listings']} listings | "
++          f"{len([k for k in responses if k.startswith(EXCHANGE)])} buscas por par")
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+\ No newline at end of file
+diff --git a/12312/arbdesk/tests/test_selftest.py b/12312/arbdesk/tests/test_selftest.py
+new file mode 100644
+index 0000000..f12e402
+--- /dev/null
++++ b/12312/arbdesk/tests/test_selftest.py
+@@ -0,0 +1,36 @@
++"""Executa o selftest do pacote como testes unittest (também funciona com pytest).
++
++    python -m unittest discover -s tests
++    pytest -q            # se pytest estiver instalado
++"""
++from __future__ import annotations
++
++import re
++import sys
++import unittest
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++
++from arbdesk.selftest import TESTS  # noqa: E402
++
++
++def _make(fn):
++    def test(self: unittest.TestCase) -> None:
++        err = fn()
++        self.assertIsNone(err, err)
++
++    return test
++
++
++class Selftest(unittest.TestCase):
++    """Uma verificação do selftest por método de teste."""
++
++
++for _name, _fn in TESTS:
++    _method = "test_" + re.sub(r"\W+", "_", _name).strip("_")
++    setattr(Selftest, _method, _make(_fn))
++
++
++if __name__ == "__main__":
++    unittest.main()
+\ No newline at end of file
+-- 
+2.39.5
+

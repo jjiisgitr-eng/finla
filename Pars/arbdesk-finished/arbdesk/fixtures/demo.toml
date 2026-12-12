@@ -1,0 +1,47 @@
+# Config do demo offline: use com fixtures/demo_replay.json.
+# Não serve para produção — a liga e os preços são sintéticos.
+
+verbose = false
+
+[api]
+base_url = "https://www.pathofexile.com/api/trade2"
+league = "Demo League"
+user_agent = "arbdesk-demo/1.1 (contact: demo@example.com)"
+timeout_s = 25.0
+retries = 2
+requests_per_second = 1.0
+fetch_requests_per_second = 2.0
+burst = 1
+max_ids_per_fetch = 20
+max_listings_per_side = 60
+cache_dir = ".cache"
+cache_ttl_s = 3600
+
+[trading]
+capital_quote = 2000.0
+fee_pct = 0.0
+slippage_bps = 0.0
+exec_minutes = 2.0
+max_units_per_leg = 500.0
+integer_units = true
+min_amount_per_listing = 1.0
+max_listing_age_minutes = 20.0
+require_online = true
+maker_tick_bps = 25.0
+maker_levels = 5
+
+[universe]
+currencies = ["divine", "exalted", "chaos", "annul", "vaal", "alch"]
+auto_discover = true
+quote_default = "chaos"
+max_pairs = 24
+
+[alerts]
+beep = false
+cooldown_s = 300
+min_net_quote = 25.0
+
+[storage]
+db_path = "arbdesk.sqlite3"
+csv_dir = "out"
+keep_days = 30

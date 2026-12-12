@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "arbdesk"
+dynamic = ["version"]
+description = "Analisador do mercado de câmbio de moedas do Path of Exile 2 (Trade API oficial): spread, ciclos, market making e histórico."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "jjiisgitr-eng" }]
+keywords = ["path-of-exile-2", "poe2", "trade", "arbitrage", "market-making", "currency-exchange"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: OS Independent",
+    "Topic :: Office/Business :: Financial :: Investment",
+]
+dependencies = []
+
+[project.optional-dependencies]
+rich = ["rich>=13"]
+
+[project.scripts]
+arbdesk = "arbdesk.cli:main"
+
+[project.urls]
+Repository = "https://github.com/jjiisgitr-eng/12"
+
+[tool.setuptools]
+packages = ["arbdesk"]
+include-package-data = true
+
+[tool.setuptools.dynamic]
+version = { attr = "arbdesk.__version__" }
+
+[tool.setuptools.package-data]
+arbdesk = ["py.typed"]

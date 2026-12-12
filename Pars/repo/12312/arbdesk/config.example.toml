@@ -1,0 +1,78 @@
+# arbdesk.toml — copie para arbdesk.toml e ajuste.
+# Tudo aqui tem default; este arquivo serve para deixar explícito o que importa no seu caso.
+
+verbose = false
+
+[api]
+# PoE2 usa /api/trade2. PoE1 seria https://www.pathofexile.com/api/trade
+base_url = "https://www.pathofexile.com/api/trade2"
+# vazio => o app pergunta /data/leagues e pega a liga de desafio ativa
+league = ""
+# A GGG exige UA identificável. Troque o contato pelo seu, senão o WAF pode recusar.
+user_agent = "arbdesk/1.0 (contact: troque-para-seu@email.com)"
+timeout_s = 25.0
+retries = 2
+# Limites conservadores. O cliente lê os headers X-Rate-Limit-* e se ajusta ao limite anunciado.
+requests_per_second = 1.0
+fetch_requests_per_second = 2.0
+burst = 1
+max_ids_per_fetch = 20
+max_listings_per_side = 60
+cache_dir = ".cache"
+cache_ttl_s = 3600
+# grave as respostas cruas aqui quando o parser reclamar de shape
+raw_dump_dir = ""
+offline_replay = ""
+
+[trading]
+capital_quote = 2000.0      # caixa disponível na moeda quote (ex.: chaos)
+fee_pct = 0.0               # o câmbio não cobra taxa; use para margem de segurança
+slippage_bps = 0.0          # perda extra por perna, em basis points
+exec_minutes = 2.0          # quanto você leva para executar as duas pernas
+max_units_per_leg = 500.0
+integer_units = true        # moeda em jogo é inteira
+min_amount_per_listing = 1.0
+max_listing_age_minutes = 20.0
+require_online = true
+maker_tick_bps = 25.0       # undercut/overcut das suas ordens de market making
+maker_levels = 5
+
+[universe]
+# ids validados contra /data/static em runtime; id errado vira aviso, não chute
+currencies = ["divine", "exalted", "chaos", "mirror", "annul", "ancient-orb",
+              "vaal", "alch", "regret", "transmute", "augment", "chance", "jeweller"]
+auto_discover = true
+quote_default = "chaos"
+max_pairs = 24
+
+[alerts]
+beep = false
+telegram_token = ""         # prefira a variável de ambiente ARBDESK_TELEGRAM_TOKEN
+telegram_chat_id = ""       # prefira ARBDESK_TELEGRAM_CHAT_ID
+webhook_url = ""            # prefira ARBDESK_WEBHOOK_URL
+cooldown_s = 300
+min_net_quote = 25.0
+
+[storage]
+db_path = "arbdesk.sqlite3"
+csv_dir = "out"
+keep_days = 30
+
+# Pares explícitos. Se esta lista existir, universe.currencies é ignorado no scan.
+[[pairs]]
+base = "divine"
+quote = "chaos"
+min_spread_pct = 1.5
+min_net_quote = 10.0
+
+[[pairs]]
+base = "exalted"
+quote = "chaos"
+min_spread_pct = 1.5
+min_net_quote = 10.0
+
+[[pairs]]
+base = "exalted"
+quote = "divine"
+min_spread_pct = 2.0
+min_net_quote = 5.0
